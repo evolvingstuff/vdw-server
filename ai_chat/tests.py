@@ -21,6 +21,7 @@ CHAT_HOST = 'chat.example.com'
     SITE_BASE_URL='https://wiki.example.com',
     CHAT_ORIGIN=CHAT_ORIGIN,
     CHAT_EMBED_ORIGINS=['https://wiki.example.com'],
+    PLAUSIBLE_EVENTS_DOMAIN='',
 )
 class ChatTestCase(TestCase):
     def setUp(self):
@@ -251,3 +252,36 @@ class UsageTests(ChatTestCase):
         self.assertContains(response, 'Questions: OpenAI')
         self.assertContains(response, '<strong>12</strong>', html=True)
         self.assertContains(response, '<td>7</td>', html=True)
+
+
+    @override_settings(PLAUSIBLE_EVENTS_DOMAIN='wiki.example.com')
+    def test_chat_events_are_passed_on_to_plausible_as_the_visitor(self):
+        with patch('ai_chat.usage.threading.Thread') as thread:
+            self.send_event(
+                {'event': 'question', 'provider': 'openai'},
+                HTTP_X_REAL_IP='203.0.113.5', HTTP_USER_AGENT='Mozilla/5.0 Firefox',
+            )
+
+        body, headers = thread.call_args.kwargs['args']
+        self.assertEqual(json.loads(body), {
+            'name': 'AI chat question',
+            'domain': 'wiki.example.com',
+            'url': 'https://wiki.example.com/ai-chat',
+            'props': {'provider': 'openai'},
+        })
+        self.assertEqual(headers['X-Forwarded-For'], '203.0.113.5')
+        self.assertEqual(headers['User-Agent'], 'Mozilla/5.0 Firefox')
+        thread.return_value.start.assert_called_once()
+
+    @override_settings(PLAUSIBLE_EVENTS_DOMAIN='')
+    def test_nothing_goes_to_plausible_when_it_is_off(self):
+        with patch('ai_chat.usage.threading.Thread') as thread:
+            self.send_event({'event': 'question', 'provider': 'openai'}, HTTP_USER_AGENT='Mozilla/5.0 Firefox')
+
+        thread.assert_not_called()
+
+    @override_settings(PLAUSIBLE_EVENTS_DOMAIN='wiki.example.com')
+    def test_a_plausible_failure_is_only_logged(self):
+        with patch('ai_chat.usage.urllib.request.urlopen', side_effect=OSError('no network')):
+            with self.assertLogs('ai_chat.usage', level='WARNING'):
+                usage._post_to_plausible(b'{}', {'User-Agent': 'x'})

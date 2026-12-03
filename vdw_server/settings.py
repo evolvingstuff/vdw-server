@@ -89,6 +89,10 @@ CHAT_EMBED_ORIGINS = [
     if origin.strip()
 ]
 
+# The chat's usage events (question asked, key saved) are also sent to this site in Plausible,
+# next to the page views. Off in local development; '' turns it off.
+PLAUSIBLE_EVENTS_DOMAIN = os.getenv('PLAUSIBLE_EVENTS_DOMAIN', '' if DEBUG else 'vitamindwiki.com').strip()
+
 
 # Application definition
 

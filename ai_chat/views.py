@@ -113,9 +113,11 @@ def event(request):
         return HttpResponse(status=400)
     if data.get('event') == 'setup':
         usage.count(f"chat.setup.{data['provider']}")
+        usage.send_to_plausible(request, 'AI chat key saved', {'provider': data['provider']})
     elif data.get('event') == 'question':
         usage.count(f"chat.question.{data['provider']}")
         usage.count_person(request, 'chat.people_asked')
+        usage.send_to_plausible(request, 'AI chat question', {'provider': data['provider']})
     else:
         return HttpResponse(status=400)
     return HttpResponse(status=204)

@@ -4,15 +4,23 @@ Only daily counts are kept (UsageCount). "People" counts need to know whether a 
 already counted today; for that the visitor's address is scrambled with a random value made
 fresh each day, and both are deleted the next day. No cookies are involved.
 
+The chat's events are also passed on to Plausible, next to the site's page views
+(send_to_plausible). The connector's can't be: ChatGPT and Claude call it from their data
+centers, and Plausible drops events that come from data-center addresses.
+
 Counting never gets in the way: a failure is logged and the request carries on.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import secrets
+import threading
+import urllib.request
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
@@ -84,3 +92,34 @@ def connector_client(request) -> str:
     if 'claude' in agent or 'anthropic' in agent:
         return 'claude'
     return 'other'
+
+
+PLAUSIBLE_EVENTS_URL = 'https://plausible.io/api/event'
+PLAUSIBLE_TIMEOUT_SECONDS = 3
+
+
+def _post_to_plausible(body: bytes, headers: dict) -> None:
+    try:
+        request = urllib.request.Request(PLAUSIBLE_EVENTS_URL, data=body, headers=headers, method='POST')
+        with urllib.request.urlopen(request, timeout=PLAUSIBLE_TIMEOUT_SECONDS):
+            pass
+    except Exception as exc:
+        logger.warning('Could not send AI usage event to Plausible: %s', exc)
+
+
+def send_to_plausible(request, name: str, props: dict) -> None:
+    """Record a chat event in Plausible as the visitor's own (their browser and address, as
+    Plausible's page script sends them), without holding up the request."""
+    domain = settings.PLAUSIBLE_EVENTS_DOMAIN
+    agent = request.headers.get('User-Agent', '')
+    if not domain or not agent:
+        return
+    body = json.dumps({
+        'name': name,
+        'domain': domain,
+        # Not a real page: an address on the site, so the event joins the visitor's visit.
+        'url': f"{settings.SITE_BASE_URL.rstrip('/')}/ai-chat",
+        'props': props,
+    }).encode()
+    headers = {'User-Agent': agent, 'X-Forwarded-For': _address(request), 'Content-Type': 'application/json'}
+    threading.Thread(target=_post_to_plausible, args=(body, headers), daemon=True).start()
