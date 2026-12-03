@@ -25,6 +25,7 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
+from ai_chat import usage
 from tags.services import get_topic_index
 
 from . import queries
@@ -413,4 +414,8 @@ def mcp_endpoint(request):
             result = _handle_legacy(request, method, params)
     except ProtocolError as exc:
         return _error_response(request_id, exc)
+    if method in ('initialize', 'server/discover'):
+        usage.count(f'connector.connect.{usage.connector_client(request)}')
+    elif method == 'tools/call':
+        usage.count(f'connector.lookup.{usage.connector_client(request)}')
     return JsonResponse({'jsonrpc': '2.0', 'id': request_id, 'result': result})

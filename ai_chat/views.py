@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from wiki_api.mcp import TOOLS, ProtocolError, call_tool
 
+from . import usage
 from .models import get_chat_settings
 from .prompt import system_prompt
 
@@ -51,6 +52,9 @@ def content_security_policy() -> str:
 
 @require_GET
 def app(request):
+    # Counted when a wiki page shows the chat in its frame, which leaves out crawlers.
+    if request.headers.get('Sec-Fetch-Dest') == 'iframe':
+        usage.count_person(request, 'chat.people_opened')
     response = render(request, 'ai_chat/app.html')
     response['Content-Security-Policy'] = content_security_policy()
     response['Referrer-Policy'] = 'no-referrer'
@@ -91,7 +95,30 @@ def tool(request):
         result = call_tool(params)
     except ProtocolError as exc:
         return JsonResponse({'text': str(exc), 'is_error': True})
+    usage.count('chat.lookup')
     return JsonResponse({'text': result['content'][0]['text'], 'is_error': result['isError']})
+
+
+@require_POST
+def event(request):
+    """The chat app reports that a key was saved or a question asked: {"event": ..., "provider": ...}.
+
+    Used only for usage counts; the question itself never comes here.
+    """
+    try:
+        data = json.loads(request.body[:MAX_TOOL_REQUEST_BYTES])
+    except (ValueError, UnicodeDecodeError):
+        data = None
+    if not isinstance(data, dict) or data.get('provider') not in usage.CHAT_PROVIDERS:
+        return HttpResponse(status=400)
+    if data.get('event') == 'setup':
+        usage.count(f"chat.setup.{data['provider']}")
+    elif data.get('event') == 'question':
+        usage.count(f"chat.question.{data['provider']}")
+        usage.count_person(request, 'chat.people_asked')
+    else:
+        return HttpResponse(status=400)
+    return HttpResponse(status=204)
 
 
 def not_found(request):

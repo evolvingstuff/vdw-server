@@ -62,3 +62,44 @@ def get_chat_settings() -> ChatSettings:
 def clear_chat_settings_cache() -> None:
     global _cached
     _cached = None
+
+
+class UsageCount(models.Model):
+    """How often something happened on one day, e.g. ('2026-12-02', 'chat.question.openai', 14).
+
+    Counts only: no questions, answers, search words, keys or addresses are stored.
+    """
+
+    date = models.DateField()
+    event = models.CharField(max_length=60)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['date', 'event'], name='usage_count_per_day_and_event')]
+        verbose_name = 'AI usage'
+        verbose_name_plural = 'AI usage'
+
+    def __str__(self):
+        return f'{self.date} {self.event}: {self.count}'
+
+
+class UsageVisitor(models.Model):
+    """Today's visitors of a feature, as scrambled addresses, so each is counted once a day.
+
+    Rows are deleted the next day together with that day's salt (UsageSalt), after which
+    nothing ties a count to an address.
+    """
+
+    date = models.DateField()
+    kind = models.CharField(max_length=40)
+    visitor = models.CharField(max_length=32)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['date', 'kind', 'visitor'], name='usage_visitor_once_per_day')]
+
+
+class UsageSalt(models.Model):
+    """The random value mixed into one day's scrambled addresses."""
+
+    date = models.DateField(unique=True)
+    salt = models.CharField(max_length=64)

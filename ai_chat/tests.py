@@ -1,12 +1,15 @@
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from pages.models import Page
 from tags.services import reset_topic_index
 
-from .models import ChatSettings, clear_chat_settings_cache, get_chat_settings
+from . import usage
+from .models import ChatSettings, UsageCount, UsageSalt, UsageVisitor, clear_chat_settings_cache, get_chat_settings
 
 CHAT_ORIGIN = 'https://chat.example.com'
 CHAT_HOST = 'chat.example.com'
@@ -25,6 +28,7 @@ class ChatTestCase(TestCase):
         self.addCleanup(reset_topic_index)
         clear_chat_settings_cache()
         self.addCleanup(clear_chat_settings_cache)
+        usage._salt_cache.clear()  # the day's salt is cached per process; each test has a fresh database
         for target in ('pages.signals.index_page', 'pages.signals.remove_page_from_search'):
             patcher = patch(target)
             patcher.start()
@@ -147,3 +151,103 @@ class ChatButtonTests(ChatTestCase):
     @override_settings(CHAT_ORIGIN='')
     def test_button_is_hidden_when_no_chat_subdomain_is_set_up(self):
         self.assertNotContains(self.client.get('/tags/'), 'ai-chat-toggle')
+
+
+class UsageTests(ChatTestCase):
+    def counts(self):
+        return {row.event: row.count for row in UsageCount.objects.all()}
+
+    def send_event(self, payload, **extra):
+        return self.client.post('/event', data=json.dumps(payload), content_type='application/json', HTTP_HOST=CHAT_HOST, **extra)
+
+    def test_questions_and_key_setups_are_counted_per_provider(self):
+        self.assertEqual(self.send_event({'event': 'setup', 'provider': 'openai'}).status_code, 204)
+        self.send_event({'event': 'question', 'provider': 'openai'})
+        self.send_event({'event': 'question', 'provider': 'openai'})
+        self.send_event({'event': 'question', 'provider': 'gemini'})
+
+        self.assertEqual(self.counts(), {
+            'chat.setup.openai': 1,
+            'chat.question.openai': 2,
+            'chat.question.gemini': 1,
+            'chat.people_asked': 1,  # three questions, one person
+        })
+
+    def test_people_are_counted_once_a_day_each(self):
+        for address in ('203.0.113.5', '203.0.113.5', '203.0.113.9'):
+            self.send_event({'event': 'question', 'provider': 'anthropic'}, HTTP_X_REAL_IP=address)
+
+        self.assertEqual(self.counts()['chat.people_asked'], 2)
+        self.assertEqual(self.counts()['chat.question.anthropic'], 3)
+
+    def test_no_address_is_stored_and_old_visitors_are_deleted(self):
+        yesterday = timezone.localdate() - timedelta(days=1)
+        UsageVisitor.objects.create(date=yesterday, kind='chat.people_asked', visitor='old')
+        UsageSalt.objects.create(date=yesterday, salt='old')
+
+        self.send_event({'event': 'question', 'provider': 'openai'}, HTTP_X_REAL_IP='203.0.113.5')
+
+        visitor = UsageVisitor.objects.get()
+        self.assertEqual(visitor.date, timezone.localdate())
+        self.assertNotIn('203.0.113.5', visitor.visitor)
+        self.assertEqual(UsageSalt.objects.count(), 1)
+
+    def test_unknown_events_and_providers_are_rejected(self):
+        self.assertEqual(self.send_event({'event': 'question', 'provider': 'skynet'}).status_code, 400)
+        self.assertEqual(self.send_event({'event': 'hack', 'provider': 'openai'}).status_code, 400)
+        self.assertEqual(self.send_event(['question']).status_code, 400)
+        self.assertEqual(self.counts(), {})
+
+    def test_opening_the_chat_in_a_frame_counts_a_person_but_a_crawler_does_not(self):
+        self.chat_get('/')
+        self.assertEqual(self.counts(), {})
+
+        self.client.get('/', HTTP_HOST=CHAT_HOST, HTTP_SEC_FETCH_DEST='iframe')
+        self.client.get('/', HTTP_HOST=CHAT_HOST, HTTP_SEC_FETCH_DEST='iframe')
+        self.assertEqual(self.counts(), {'chat.people_opened': 1})
+
+    def test_chat_tool_calls_are_counted(self):
+        self.call_tool({'name': 'find_topics', 'arguments': {}})
+        self.call_tool({'name': 'find_topics', 'arguments': {}})
+
+        self.assertEqual(self.counts(), {'chat.lookup': 2})
+
+    def test_connector_use_is_counted_by_app(self):
+        def mcp(method, params, agent):
+            return self.client.post(
+                '/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}),
+                content_type='application/json', HTTP_USER_AGENT=agent,
+            )
+
+        mcp('initialize', {'protocolVersion': '2025-06-18'}, 'openai-mcp/1.0')
+        mcp('tools/call', {'name': 'find_topics', 'arguments': {}}, 'openai-mcp/1.0')
+        mcp('tools/call', {'name': 'find_topics', 'arguments': {}}, 'Claude-User')
+        mcp('tools/list', {}, 'Claude-User')
+        mcp('tools/call', {'name': 'find_topics', 'arguments': {}}, 'curl/8')
+
+        self.assertEqual(self.counts(), {
+            'connector.connect.chatgpt': 1,
+            'connector.lookup.chatgpt': 1,
+            'connector.lookup.claude': 1,
+            'connector.lookup.other': 1,
+        })
+
+    def test_a_counting_failure_does_not_break_the_request(self):
+        with patch('ai_chat.usage._add_one', side_effect=RuntimeError('database is locked')):
+            with self.assertLogs('ai_chat.usage', level='ERROR'):
+                response = self.call_tool({'name': 'find_topics', 'arguments': {}})
+
+        self.assertFalse(response.json()['is_error'])
+
+    def test_admin_usage_page_shows_the_counts(self):
+        from django.contrib.auth import get_user_model
+        admin_user = get_user_model().objects.create_superuser('usage-admin', 'admin@example.com', 'test-password')
+        self.client.force_login(admin_user)
+        UsageCount.objects.create(date=timezone.localdate(), event='chat.question.openai', count=7)
+        UsageCount.objects.create(date=timezone.localdate() - timedelta(days=2), event='chat.question.openai', count=5)
+
+        response = self.client.get('/admin/ai_chat/usagecount/')
+
+        self.assertContains(response, 'Questions: OpenAI')
+        self.assertContains(response, '<strong>12</strong>', html=True)
+        self.assertContains(response, '<td>7</td>', html=True)

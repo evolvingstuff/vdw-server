@@ -569,6 +569,17 @@
         }
     }
 
+    /* Tell VitaminDWiki that something happened, for its usage counts: only the kind of event
+       and the provider's name, never the question or the key. */
+    function report(event, provider) {
+        fetch('event', {
+            method: 'POST',
+            headers: {'content-type': 'application/json'},
+            body: JSON.stringify({event, provider}),
+            keepalive: true,
+        }).catch(() => { /* counting must never get in the way */ });
+    }
+
     function describeCall(call) {
         const args = call.args || {};
         const quote = (value) => `“${String(value).slice(0, 80)}”`;
@@ -674,6 +685,7 @@
         $('messages').querySelectorAll('.problem').forEach((node) => node.remove());
 
         history.push({role: 'user', text});
+        report('question', prefs.provider);
         const question = addMessage('user', text);
         $('input').value = '';
 
@@ -813,6 +825,7 @@
             prefs.remember = $('remember').checked;
             savePrefs();
             saveKey(provider, key, prefs.remember);
+            report('setup', provider);
             showChat();
         } catch (error) {
             showSetupError(error.message);

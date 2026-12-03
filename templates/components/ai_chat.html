@@ -133,7 +133,12 @@ switched on in the admin.
         }
     });
 
-    toggle.addEventListener('click', openChat);
+    toggle.addEventListener('click', function() {
+        openChat();
+        if (window.plausible) {
+            window.plausible('AI chat opened');
+        }
+    });
 
     // Following a link to another wiki page keeps the chat open, except on phones, where the
     // chat covers the whole screen and would hide the page just opened.
