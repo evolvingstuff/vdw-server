@@ -96,6 +96,28 @@
         .post-list h2 a:hover {
             text-decoration: underline;
         }
+
+        /* Links the visitor has already opened (from the browser's own history) */
+        .markdown-content a:visited,
+        .post-list h2 a:visited,
+        .compact-list a:visited,
+        .topic-summary a:visited,
+        .topic-table td.view a:visited,
+        .search-result-item h3 a:visited {
+            color: #7b3fa0;
+        }
+
+        .visited-links-note {
+            margin: 3em 0 1em;
+            padding: 1em 0 4em;
+            border-top: 1px solid #eee;
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .visited-links-note a {
+            color: #3498db;
+        }
         
         .tags {
             margin: 0;
@@ -374,7 +396,8 @@
 
             .global-search-bar,
             .scroll-controls,
-            .page-return-nav {
+            .page-return-nav,
+            .visited-links-note {
                 display: none !important;
             }
 
@@ -453,6 +476,7 @@
     <main>
         {% block content %}
         {% endblock %}
+        <p class="visited-links-note">Links you have already opened turn purple. <a href="/reset-visited-links/">How to reset them</a></p>
     </main>
 
     <!-- Floating scroll controls -->
