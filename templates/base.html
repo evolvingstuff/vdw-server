@@ -97,14 +97,10 @@
             text-decoration: underline;
         }
 
-        /* Links the visitor has already opened (from the browser's own history) */
-        .markdown-content a:visited,
-        .post-list h2 a:visited,
-        .compact-list a:visited,
-        .topic-summary a:visited,
-        .topic-table td.view a:visited,
-        .search-result-item h3 a:visited {
-            color: #7b3fa0;
+        /* Every link the visitor has already opened turns purple (from the browser's own
+           history). !important so it also wins over page-specific and inline link colours. */
+        a:visited {
+            color: #7b3fa0 !important;
         }
 
         .visited-links-note {
