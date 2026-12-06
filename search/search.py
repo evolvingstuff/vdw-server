@@ -171,16 +171,14 @@ def has_clean_query_match(text: str, query_pattern: re.Pattern[str] | None) -> b
     return bool(query_pattern.search(normalize_query_match_text(text)))
 
 
-def compute_search_priority(tag_names: list[str], tag_slugs: list[str], title: str) -> int:
+def compute_search_priority(tag_names: list[str], title: str) -> int:
+    # Tag names only, not slugs: renaming a tag in the admin (e.g. "Overview for doctors" to
+    # "For doctors") must change its rank, while its slug and URL stay the same.
     assert isinstance(tag_names, list), f"tag_names must be list, got {type(tag_names)}"
-    assert isinstance(tag_slugs, list), f"tag_slugs must be list, got {type(tag_slugs)}"
     assert isinstance(title, str), f"title must be str, got {type(title)}"
     assert all(isinstance(name, str) for name in tag_names), "tag_names must contain strings"
-    assert all(isinstance(slug, str) for slug in tag_slugs), "tag_slugs must contain strings"
 
-    normalized_tag_keys = [
-        normalize_priority_text(key) for key in [*tag_names, *tag_slugs]
-    ]
+    normalized_tag_keys = [normalize_priority_text(name) for name in tag_names]
     normalized_title = normalize_priority_text(title)
 
     if is_summary_hit(normalized_tag_keys):
@@ -461,7 +459,7 @@ def format_page_for_search(page):
     tags = list(page.derived_tags.all())
     tag_names = [tag.name for tag in tags]
     tag_slugs = [tag.slug for tag in tags]
-    search_priority = compute_search_priority(tag_names, tag_slugs, page.title)
+    search_priority = compute_search_priority(tag_names, page.title)
     modified_timestamp = int(page.public_modified_date.timestamp())
 
     return {

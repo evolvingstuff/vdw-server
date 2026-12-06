@@ -201,7 +201,7 @@ def page(slug: str, start: int = 0, max_chars: int = DEFAULT_PAGE_CHARS) -> dict
     end = min(start + max_chars, len(text))
 
     tags = list(page.derived_tags.all())
-    priority = compute_search_priority([t.name for t in tags], [t.slug for t in tags], page.title)
+    priority = compute_search_priority([t.name for t in tags], page.title)
     return {
         'title': page.title,
         'url': page_url(page.slug),

@@ -106,7 +106,7 @@ class TopicIndex:
         for page_id, title, slug, modified in page_rows:
             tids = self.page_tags.get(page_id, ())
             priority = compute_search_priority(
-                [self.tags[t].name for t in tids], [self.tags[t].slug for t in tids], title
+                [self.tags[t].name for t in tids], title
             )
             sort_keys[page_id] = (priority, modified.timestamp() if modified else 0)
             self.pages[page_id] = TopicPage(

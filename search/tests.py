@@ -117,62 +117,58 @@ class SearchSortRecoveryTests(SimpleTestCase):
 
 class SearchPriorityTests(SimpleTestCase):
     def test_summary_tag_ranks_highest(self):
-        priority = compute_search_priority(["Summary"], ["summary"], "Alcohol and Vitamin D")
+        priority = compute_search_priority(["Summary"], "Alcohol and Vitamin D")
         self.assertEqual(priority, SEARCH_PRIORITY_SUMMARY)
 
     def test_overview_tags_rank_highest(self):
-        priority = compute_search_priority(["Overview"], ["overview"], "Alcohol and Vitamin D")
+        priority = compute_search_priority(["Overview"], "Alcohol and Vitamin D")
         self.assertEqual(priority, SEARCH_PRIORITY_OVERVIEW)
 
     def test_overview_or_summary_in_title_alone_does_not_count(self):
-        self.assertEqual(compute_search_priority([], [], "Overview Alcohol and Vitamin D"), 0)
-        self.assertEqual(compute_search_priority([], [], "Summary of Alcohol and Vitamin D"), 0)
+        self.assertEqual(compute_search_priority([], "Overview Alcohol and Vitamin D"), 0)
+        self.assertEqual(compute_search_priority([], "Summary of Alcohol and Vitamin D"), 0)
 
     def test_overview_phrase_in_tag_ranks_highest(self):
-        priority = compute_search_priority(
-            ["Overview for doctors"],
-            ["overview-for-doctors"],
-            "Alcohol and Vitamin D",
-        )
+        priority = compute_search_priority(["Overview for doctors"], "Alcohol and Vitamin D")
         self.assertEqual(priority, SEARCH_PRIORITY_OVERVIEW)
 
+    def test_renamed_tag_ranks_by_its_name_not_its_old_slug(self):
+        # "Overview for doctors" renamed to "For doctors" keeps the slug overview-for-doctors.
+        self.assertEqual(compute_search_priority(["For doctors"], "229 Genes related to vitamin D"), 0)
+
     def test_details_tag_ranks_after_overview_before_many_studies(self):
-        priority = compute_search_priority(["Details"], ["details"], "Alcohol and Vitamin D - many studies")
+        priority = compute_search_priority(["Details"], "Alcohol and Vitamin D - many studies")
         self.assertEqual(priority, SEARCH_PRIORITY_DETAILS)
         self.assertLess(priority, SEARCH_PRIORITY_OVERVIEW)
         self.assertGreater(priority, SEARCH_PRIORITY_MANY_STUDIES)
-        self.assertEqual(compute_search_priority([], [], "Omega-3 trial (details behind paywall)"), 0)
+        self.assertEqual(compute_search_priority([], "Omega-3 trial (details behind paywall)"), 0)
 
     def test_extended_tag_ranks_below_overview(self):
-        priority = compute_search_priority(["Extended"], ["extended"], "Alcohol and Vitamin D")
+        priority = compute_search_priority(["Extended"], "Alcohol and Vitamin D")
         self.assertEqual(priority, SEARCH_PRIORITY_EXTENDED)
 
     def test_category_tag_ranks_third(self):
-        priority = compute_search_priority(["category"], ["category"], "Alcohol and Vitamin D")
+        priority = compute_search_priority(["category"], "Alcohol and Vitamin D")
         self.assertEqual(priority, SEARCH_PRIORITY_CATEGORY)
 
     def test_many_studies_title_ranks_second(self):
-        priority = compute_search_priority([], [], "Alcohol and Vitamin D - many studies")
+        priority = compute_search_priority([], "Alcohol and Vitamin D - many studies")
         self.assertEqual(priority, SEARCH_PRIORITY_MANY_STUDIES)
 
     def test_many_studies_slug_ranks_second(self):
-        priority = compute_search_priority(["Many Studies"], ["many-studies"], "Alcohol and Vitamin D")
+        priority = compute_search_priority(["Many Studies"], "Alcohol and Vitamin D")
         self.assertEqual(priority, SEARCH_PRIORITY_MANY_STUDIES)
 
     def test_several_studies_title_ranks_below_many_studies(self):
-        priority = compute_search_priority([], [], "Alcohol and Vitamin D - several studies")
+        priority = compute_search_priority([], "Alcohol and Vitamin D - several studies")
         self.assertEqual(priority, SEARCH_PRIORITY_SEVERAL_STUDIES)
 
     def test_meta_analysis_tag_ranks_above_rct(self):
-        priority = compute_search_priority(
-            ["Meta-analysis"],
-            ["meta-analysis"],
-            "Alcohol and Vitamin D",
-        )
+        priority = compute_search_priority(["Meta-analysis"], "Alcohol and Vitamin D")
         self.assertEqual(priority, SEARCH_PRIORITY_META_ANALYSIS)
 
     def test_rct_title_ranks_above_category(self):
-        priority = compute_search_priority([], [], "Alcohol and Vitamin D - 12 RCT")
+        priority = compute_search_priority([], "Alcohol and Vitamin D - 12 RCT")
         self.assertEqual(priority, SEARCH_PRIORITY_RCT)
 
 
