@@ -79,19 +79,18 @@ class Page(ContentBase):
         if self.pk:  # Only if the page has been saved
             self.update_derived_tags()
 
-    def update_derived_tags(self) -> None:
+    def update_derived_tags(self) -> bool:
+        """Set derived_tags to the explicit tags plus title-implied ones. Writes only when they
+        changed (a full reindex touches every page while the live site uses the database), and
+        returns whether they did."""
         assert self.pk, "Page must be saved before updating derived tags"
 
         explicit_tags = list(self.tags.all())
         explicit_ids = {tag.pk for tag in explicit_tags}
         title_haystack = _title_slug_haystack(self.title)
 
-        if not title_haystack:
-            self.derived_tags.set(explicit_tags)
-            return
-
         implied_tags = []
-        for tag in Tag.objects.only('id', 'slug'):
+        for tag in (Tag.objects.only('id', 'slug') if title_haystack else []):
             if tag.pk in explicit_ids:
                 continue
             if not tag.slug or _HAND_ASSIGNED_ONLY_TAG_SLUG.search(tag.slug):
@@ -99,7 +98,12 @@ class Page(ContentBase):
             if f"-{tag.slug}-" in title_haystack:
                 implied_tags.append(tag)
 
-        self.derived_tags.set([*explicit_tags, *implied_tags])
+        new_tags = [*explicit_tags, *implied_tags]
+        current_ids = set(self.derived_tags.values_list('id', flat=True))
+        if current_ids == {tag.pk for tag in new_tags}:
+            return False
+        self.derived_tags.set(new_tags)
+        return True
     
     def __str__(self):
         return self.title

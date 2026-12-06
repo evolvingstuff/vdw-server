@@ -167,6 +167,9 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': db_path,
+        # Wait up to 30 s for a busy database instead of SQLite's default 5 s (a reindex writes
+        # while the live site reads).
+        'OPTIONS': {'timeout': 30},
     }
 }
 

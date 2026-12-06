@@ -506,7 +506,6 @@ def bulk_index_pages(pages_queryset):
     batch = []
 
     for page in pages_queryset:
-        page.update_derived_tags()
         if page.status == 'published':
             batch.append(format_page_for_search(page))
 

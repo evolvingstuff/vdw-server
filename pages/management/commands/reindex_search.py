@@ -17,6 +17,15 @@ class Command(BaseCommand):
         self.stdout.write('🔍 Starting search index rebuild...')
         
         try:
+            # Derived tags first, before the index is cleared: if this step fails (for example
+            # the database is busy), live search is left as it was instead of half rebuilt.
+            self.stdout.write('🏷️  Updating derived tags...')
+            changed = sum(
+                page.update_derived_tags()
+                for page in Page.objects.filter(status='published').only('id', 'title').iterator(chunk_size=1000)
+            )
+            self.stdout.write(self.style.SUCCESS(f'✅ Derived tags updated on {changed} pages'))
+
             # Clear existing index
             self.stdout.write('🧹 Clearing existing search index...')
             clear_search_index()

@@ -62,6 +62,15 @@ class TopicBrowserTests(TestCase):
         pages, _ = index.pages_for(index.tags_for_slugs(['bone']))
         self.assertEqual([p.title for p in pages[:3]], [self.overview.title, details.title, self.old_rct.title])
 
+    def test_update_derived_tags_writes_only_when_changed(self):
+        self.assertFalse(self.title_only.update_derived_tags())
+        self.title_only.tags.add(self.infant)  # the m2m signal already refreshes derived tags
+        self.assertFalse(self.title_only.update_derived_tags())
+        Page.objects.filter(pk=self.title_only.pk).update(title='Fractures in seniors')
+        self.title_only.refresh_from_db()
+        self.assertTrue(self.title_only.update_derived_tags())
+        self.assertEqual({t.slug for t in self.title_only.derived_tags.all()}, {'infant-child'})
+
     def test_combined_counts(self):
         index = get_topic_index()
         total, counts = index.combined_counts(index.tags_for_slugs(['bone', 'infant-child']))
