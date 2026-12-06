@@ -10,6 +10,7 @@ from requests import Response
 
 from search.search import (
     SEARCH_PRIORITY_CATEGORY,
+    SEARCH_PRIORITY_DETAILS,
     SEARCH_PRIORITY_EXTENDED,
     SEARCH_PRIORITY_MANY_STUDIES,
     SEARCH_PRIORITY_META_ANALYSIS,
@@ -134,6 +135,13 @@ class SearchPriorityTests(SimpleTestCase):
             "Alcohol and Vitamin D",
         )
         self.assertEqual(priority, SEARCH_PRIORITY_OVERVIEW)
+
+    def test_details_tag_ranks_after_overview_before_many_studies(self):
+        priority = compute_search_priority(["Details"], ["details"], "Alcohol and Vitamin D - many studies")
+        self.assertEqual(priority, SEARCH_PRIORITY_DETAILS)
+        self.assertLess(priority, SEARCH_PRIORITY_OVERVIEW)
+        self.assertGreater(priority, SEARCH_PRIORITY_MANY_STUDIES)
+        self.assertEqual(compute_search_priority([], [], "Omega-3 trial (details behind paywall)"), 0)
 
     def test_extended_tag_ranks_below_overview(self):
         priority = compute_search_priority(["Extended"], ["extended"], "Alcohol and Vitamin D")

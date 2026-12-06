@@ -16,6 +16,7 @@
 .compact-list a:hover { text-decoration: underline; }
 .topic-summary { color: #555; margin: 0 0 1em 0; }
 .topic-summary a { color: #3498db; }
+.page-year { color: #888; font-size: 0.85em; white-space: nowrap; }
 .topic-note { background: #fff8e1; border: 1px solid #f0d78c; border-radius: 6px; padding: 0.6em 0.9em; margin: 0 0 1em 0; }
 {% if show_link_tools %}
 .related-links-panel { position: sticky; top: 0; z-index: 5; background: #eef6fc; border: 1px solid #b9d9f0; border-radius: 6px; padding: 0.6em 0.9em; margin: 0 0 1em 0; font-size: 11pt; }
@@ -35,7 +36,8 @@
 
 <p class="topic-summary">
     {{ total_count|intcomma }} page{{ total_count|pluralize }}{% if is_combination %} with all of these topics{% endif %},
-    most important first (overviews, then meta-analyses, then RCTs, then newest).
+    most important first: summaries, overviews, details, many studies, meta-analyses, RCTs, then single studies.
+    Newest first within each. The year shows when a page was last updated.
     <a href="{% url 'tag_list' %}?selected={{ selected_slugs }}">Combine with another topic</a>
 </p>
 
@@ -61,10 +63,10 @@
         {% if show_link_tools %}
         <li class="has-link-tool">
             <button type="button" class="markdown-link-button" aria-pressed="false" data-title="{{ page.title }}" data-markdown="[{{ page.title }}]({{ page.url }})">Markdown link</button>
-            <a href="{{ page.url }}">{{ page.title }}</a>
+            <a href="{{ page.url }}">{{ page.title }}</a>{% if page.updated %} <span class="page-year">{{ page.updated|date:"Y" }}</span>{% endif %}
         </li>
         {% else %}
-        <li><a href="{{ page.url }}">{{ page.title }}</a></li>
+        <li><a href="{{ page.url }}">{{ page.title }}</a>{% if page.updated %} <span class="page-year">{{ page.updated|date:"Y" }}</span>{% endif %}</li>
         {% endif %}
     {% empty %}
         <li>No published pages {% if is_combination %}have all of these topics{% else %}with this tag yet{% endif %}.</li>

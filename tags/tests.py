@@ -53,6 +53,15 @@ class TopicBrowserTests(TestCase):
         self.assertEqual(counts['overview'], 1)
         self.assertNotIn('summary', counts)
 
+    def test_details_comes_only_from_assigned_tag_and_ranks_after_overview(self):
+        details_tag = Tag.objects.create(name='Details', slug='details')
+        paywall = self._page('Bone density trial (details behind paywall)', [], 2026)
+        self.assertEqual({t.slug for t in paywall.derived_tags.all()}, {'bone'})
+        details = self._page('Bone and vitamin D in depth', [self.bone, details_tag], 2015)
+        index = get_topic_index()
+        pages, _ = index.pages_for(index.tags_for_slugs(['bone']))
+        self.assertEqual([p.title for p in pages[:3]], [self.overview.title, details.title, self.old_rct.title])
+
     def test_combined_counts(self):
         index = get_topic_index()
         total, counts = index.combined_counts(index.tags_for_slugs(['bone', 'infant-child']))

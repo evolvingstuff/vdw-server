@@ -166,7 +166,7 @@ class WikiApiTests(TestCase):
     def test_search_shapes_hits(self):
         hits = {
             'hits': [{'id': 1, 'title': 'Overview Bone', 'slug': 'overview-bone',
-                      'search_priority': 7, 'modified_date': 1704067200}],
+                      'search_priority': 8, 'modified_date': 1704067200}],
             'totalHits': 41,
         }
         with patch('wiki_api.queries.search_pages', return_value=hits) as search_pages:

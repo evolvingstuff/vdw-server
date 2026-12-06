@@ -7,9 +7,10 @@ from core.models import ContentBase
 from tags.models import Tag
 
 
-# Summary and Overview tags are assigned by hand: the word in a title doesn't make a page one.
-# (Study-type tags such as Meta-analysis, RCT and Many studies are still implied by the title.)
-_HAND_ASSIGNED_ONLY_TAG_SLUG = re.compile(r'(?:^|-)(?:summary|overview)(?:-|$)')
+# Summary, Overview and Details tags are assigned by hand: the word in a title doesn't make a
+# page one ("details behind paywall"). (Study-type tags such as Meta-analysis, RCT and Many
+# studies are still implied by the title.)
+_HAND_ASSIGNED_ONLY_TAG_SLUG = re.compile(r'(?:^|-)(?:summary|overview|details)(?:-|$)')
 
 
 def _title_slug_haystack(title: str) -> str:

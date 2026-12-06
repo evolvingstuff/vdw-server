@@ -107,7 +107,7 @@ class McpTests(TestCase):
 
     def test_search_returns_ids_titles_urls(self):
         hits = {'hits': [{'id': 1, 'title': 'Overview Bone', 'slug': 'overview-bone',
-                          'search_priority': 7, 'modified_date': 1704067200}], 'totalHits': 1}
+                          'search_priority': 8, 'modified_date': 1704067200}], 'totalHits': 1}
         with patch('wiki_api.queries.search_pages', return_value=hits) as search_pages:
             result = self._legacy_call('search', {'query': 'bone'})
         search_pages.assert_called_once_with('bone', limit=15, offset=0)

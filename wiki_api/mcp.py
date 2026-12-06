@@ -66,7 +66,7 @@ READ_ONLY = {
 }
 
 PAGE_TYPES_TEXT = (
-    'Page types, most important first: summary, overview, extended, many studies, '
+    'Page types, most important first: summary, overview, details, extended, many studies, '
     'several studies, meta-analysis, RCT, category, page (most single-study pages).'
 )
 
@@ -77,7 +77,7 @@ def instructions() -> str:
     return (
         f"VitaminDWiki (vitamindwiki.com) is a curated collection of vitamin D research: {pages:,}+ pages, "
         "most summarizing one published study, plus overviews of health topics. Answer from these pages and "
-        "give the page URL for every claim. Start with overview pages, then meta-analyses, then RCTs. Page "
+        "give the page URL for every claim. Start with summary and overview pages, then details pages, then meta-analyses, then RCTs. Page "
         "titles state each study's headline finding. Pages summarize research; they are not medical advice.\n\n"
         "Searching well:\n"
         "- search matches words, not meanings: use short key words and try synonyms (e.g. COVID, coronavirus).\n"
@@ -107,7 +107,7 @@ TOOLS = [
         'title': 'Search VitaminDWiki',
         'description': (
             f'Search VitaminDWiki pages by words in their title or text. Returns up to {SEARCH_RESULTS} pages, '
-            'most important first (overviews and summaries, then meta-analyses, RCTs, then other pages, newest '
+            'most important first (summaries, overviews, details pages, then meta-analyses, RCTs, then other pages, newest '
             'first within each). Each result has id (pass it to fetch), title, url, type and updated date. '
             'Titles state each study\'s headline finding.'
         ),
@@ -168,7 +168,7 @@ TOOLS = [
         'title': 'List pages on topics',
         'description': (
             'List the pages that have every given topic: one topic for everything on it, several for pages on '
-            'all of them (e.g. ["pregnancy", "asthma"]). sort "important" puts overviews, meta-analyses and RCTs '
+            'all of them (e.g. ["pregnancy", "asthma"]). sort "important" puts summaries, overviews, details pages, meta-analyses and RCTs '
             'first; "recent" puts the newest first.'
         ),
         'inputSchema': {

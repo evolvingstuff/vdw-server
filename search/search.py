@@ -18,11 +18,13 @@ SEARCH_PRIORITY_META_ANALYSIS = 3
 SEARCH_PRIORITY_SEVERAL_STUDIES = 4
 SEARCH_PRIORITY_MANY_STUDIES = 5
 SEARCH_PRIORITY_EXTENDED = 6
-SEARCH_PRIORITY_OVERVIEW = 7
-SEARCH_PRIORITY_SUMMARY = 8
+SEARCH_PRIORITY_DETAILS = 7
+SEARCH_PRIORITY_OVERVIEW = 8
+SEARCH_PRIORITY_SUMMARY = 9
 
 SUMMARY_PATTERN = re.compile(r'(?<![a-z0-9])summary(?![a-z0-9])')
 OVERVIEW_PATTERN = re.compile(r'(?<![a-z0-9])overview(?![a-z0-9])')
+DETAILS_PATTERN = re.compile(r'(?<![a-z0-9])details(?![a-z0-9])')
 EXTENDED_PATTERN = re.compile(r'(?<![a-z0-9])extended(?![a-z0-9])')
 MANY_STUDIES_PATTERN = re.compile(r'(?<![a-z0-9])many\s+studies(?![a-z0-9])')
 SEVERAL_STUDIES_PATTERN = re.compile(r'(?<![a-z0-9])several\s+studies(?![a-z0-9])')
@@ -185,6 +187,8 @@ def compute_search_priority(tag_names: list[str], tag_slugs: list[str], title: s
         return SEARCH_PRIORITY_SUMMARY
     if is_overview_hit(normalized_tag_keys):
         return SEARCH_PRIORITY_OVERVIEW
+    if is_details_hit(normalized_tag_keys):
+        return SEARCH_PRIORITY_DETAILS
     if is_extended_hit(normalized_tag_keys):
         return SEARCH_PRIORITY_EXTENDED
     if is_many_studies_hit(normalized_title, normalized_tag_keys):
@@ -220,6 +224,13 @@ def is_overview_hit(tags_casefold: list[str]) -> bool:
     assert all(isinstance(tag, str) for tag in tags_casefold), "tags_casefold must contain strings"
 
     return any(OVERVIEW_PATTERN.search(tag) for tag in tags_casefold)
+
+
+def is_details_hit(tags_casefold: list[str]) -> bool:
+    # Tag only, like Overview: Henry assigns Details by hand.
+    assert isinstance(tags_casefold, list), f"tags_casefold must be list, got {type(tags_casefold)}"
+    assert all(isinstance(tag, str) for tag in tags_casefold), "tags_casefold must contain strings"
+    return any(DETAILS_PATTERN.search(tag) for tag in tags_casefold)
 
 
 def is_extended_hit(tags_casefold: list[str]) -> bool:
@@ -296,6 +307,7 @@ def sort_hits_by_priority(hits: list[dict], query: str) -> list[dict]:
 
         has_summary = is_summary_hit(tags_casefold)
         has_overview = is_overview_hit(tags_casefold)
+        has_details = is_details_hit(tags_casefold)
         has_extended = is_extended_hit(tags_casefold)
         has_many_studies = is_many_studies_hit(title_casefold, tags_casefold)
         has_several_studies = is_several_studies_hit(title_casefold, tags_casefold)
@@ -307,6 +319,8 @@ def sort_hits_by_priority(hits: list[dict], query: str) -> list[dict]:
             effective_priority = SEARCH_PRIORITY_SUMMARY
         elif has_overview and strong_match:
             effective_priority = SEARCH_PRIORITY_OVERVIEW
+        elif has_details and strong_match:
+            effective_priority = SEARCH_PRIORITY_DETAILS
         elif has_extended and strong_match:
             effective_priority = SEARCH_PRIORITY_EXTENDED
         elif has_many_studies and strong_match:

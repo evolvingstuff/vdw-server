@@ -18,6 +18,7 @@ from meilisearch.errors import MeilisearchCommunicationError, MeilisearchTimeout
 from pages.models import Page
 from search.search import (
     SEARCH_PRIORITY_CATEGORY,
+    SEARCH_PRIORITY_DETAILS,
     SEARCH_PRIORITY_EXTENDED,
     SEARCH_PRIORITY_MANY_STUDIES,
     SEARCH_PRIORITY_META_ANALYSIS,
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 PAGE_TYPES = {
     SEARCH_PRIORITY_SUMMARY: 'summary',
     SEARCH_PRIORITY_OVERVIEW: 'overview',
+    SEARCH_PRIORITY_DETAILS: 'details',
     SEARCH_PRIORITY_EXTENDED: 'extended',
     SEARCH_PRIORITY_MANY_STUDIES: 'many studies',
     SEARCH_PRIORITY_SEVERAL_STUDIES: 'several studies',
