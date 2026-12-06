@@ -31,6 +31,7 @@ SEVERAL_STUDIES_PATTERN = re.compile(r'(?<![a-z0-9])several\s+studies(?![a-z0-9]
 META_ANALYSIS_PATTERN = re.compile(r'(?<![a-z0-9])meta\s+analysis(?![a-z0-9])')
 RCT_PATTERN = re.compile(r'(?<![a-z0-9])(?:\d+\s+)?rct(?![a-z0-9])')
 QUERY_TOKEN_PATTERN = re.compile(r'[a-z0-9]+')
+SITE_SUBJECT_WORDS = frozenset({'vitamin', 'd'})
 MAX_SEARCH_HITS = 1000
 MIN_RERANK_CANDIDATES = 100
 RERANK_CANDIDATE_BUFFER = 40
@@ -282,13 +283,27 @@ def is_category_hit(tags_casefold: list[str]) -> bool:
     return any(tag.startswith('category') for tag in tags_casefold)
 
 
+def has_all_query_words(query_words: set[str], title: str, tags: list[str]) -> bool:
+    """Every search word appears in the title or topic names, in any order: "vitamin D
+    pregnancy" matches "Summary of Pregnancy and Vitamin D". (Requiring the exact phrase meant
+    almost no page qualified, so results fell back to newest first.)"""
+    if not query_words:
+        return False
+    page_words = set(QUERY_TOKEN_PATTERN.findall(normalize_query_match_text(' '.join([title, *tags]))))
+    return query_words <= page_words
+
+
 def sort_hits_by_priority(hits: list[dict], query: str) -> list[dict]:
     assert isinstance(hits, list), f"hits must be list, got {type(hits)}"
     assert all(isinstance(hit, dict) for hit in hits), "hits must contain dicts"
     assert isinstance(query, str), f"query must be str, got {type(query)}"
 
     sortable_hits = []
-    query_pattern = build_query_match_pattern(query)
+    query_words = set(extract_query_tokens(query))
+    # Every page is about vitamin D, so "vitamin D" alone shouldn't keep a page such as the
+    # Details page titled "Pregnancy" from counting for "vitamin D pregnancy".
+    if query_words - SITE_SUBJECT_WORDS:
+        query_words -= SITE_SUBJECT_WORDS
     for hit in hits:
         title = hit['title']
         tags = hit['tags']
@@ -299,9 +314,7 @@ def sort_hits_by_priority(hits: list[dict], query: str) -> list[dict]:
 
         title_casefold = normalize_priority_text(title)
         tags_casefold = [normalize_priority_text(tag) for tag in tags]
-        title_match = 1 if has_clean_query_match(title, query_pattern) else 0
-        tag_match = 1 if any(has_clean_query_match(tag, query_pattern) for tag in tags) else 0
-        strong_match = 1 if title_match or tag_match else 0
+        strong_match = 1 if has_all_query_words(query_words, title, tags) else 0
 
         has_summary = is_summary_hit(tags_casefold)
         has_overview = is_overview_hit(tags_casefold)
@@ -432,6 +445,31 @@ def log_slow_search_timing(
         overview_ms,
         total_ms,
     )
+
+
+def merge_title_topic_hits(index, query: str, search_payload: dict, hits: list[dict]) -> list[dict]:
+    """Add pages whose title or topics contain the search words to the candidates.
+
+    The main search keeps only the most relevant ~100 of possibly hundreds of matches, which
+    can leave out a Details or Overview page whose title is just "Pregnancy" (it says "vitamin
+    D" only in its text). Searching titles and topics alone, with the site-wide words "vitamin
+    D" dropped, brings such pages in so the ranking can put them where they belong.
+    """
+    words = extract_query_tokens(query)
+    core = [w for w in words if w not in SITE_SUBJECT_WORDS] or words
+    if not core:
+        return hits
+    payload = {key: value for key, value in search_payload.items() if key not in ('cropLength', 'attributesToCrop')}
+    payload['attributesToHighlight'] = ['title']
+    payload['attributesToSearchOn'] = ['title', 'tags']
+    payload['matchingStrategy'] = 'all'
+    try:
+        extra = index.search(' '.join(core), payload).get('hits') or []
+    except MeilisearchApiError as exc:
+        logger.warning("Title/topic search failed, using main results only: %s", exc)
+        return hits
+    seen = {hit.get('id') for hit in hits}
+    return hits + [hit for hit in extra if hit.get('id') not in seen]
 
 
 def fetch_overview_hits(query: str, limit: int = 10) -> list[dict]:
@@ -625,6 +663,7 @@ def search_pages(query: str, limit: int = 20, offset: int = 0):
 
     hits = results.get('hits')
     assert isinstance(hits, list), f"hits must be list, got {type(hits)}"
+    hits = merge_title_topic_hits(index, query, search_payload, hits)
     rerank_started_at = time.perf_counter()
     sorted_hits = sort_hits_by_priority(hits, query)
     overview_query_pattern = build_query_match_pattern(query)

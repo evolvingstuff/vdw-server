@@ -70,6 +70,7 @@ class SearchSortRecoveryTests(SimpleTestCase):
         mock_index.search.side_effect = [
             build_invalid_sort_error(),
             {"hits": [], "totalHits": 0},
+            {"hits": []},  # title/topic search
         ]
 
         with patch("search.search.get_search_client", return_value=mock_client), patch(
@@ -82,7 +83,7 @@ class SearchSortRecoveryTests(SimpleTestCase):
 
         self.assertEqual(results.get("hits"), [])
         init_patch.assert_called_once()
-        self.assertEqual(mock_index.search.call_count, 2)
+        self.assertEqual(mock_index.search.call_count, 3)
 
     def test_hyphenated_query_uses_all_matching_strategy(self):
         mock_client = Mock()
@@ -96,7 +97,7 @@ class SearchSortRecoveryTests(SimpleTestCase):
         ):
             search_pages("non-alcohol")
 
-        _, search_payload = mock_index.search.call_args.args
+        _, search_payload = mock_index.search.call_args_list[0].args
         self.assertEqual(search_payload.get("matchingStrategy"), "all")
 
     def test_first_page_does_not_fetch_full_1000_hit_window(self):
@@ -111,8 +112,42 @@ class SearchSortRecoveryTests(SimpleTestCase):
         ):
             search_pages("cancer", limit=20, offset=0)
 
-        _, search_payload = mock_index.search.call_args.args
+        _, search_payload = mock_index.search.call_args_list[0].args
         self.assertEqual(search_payload.get("limit"), 100)
+
+
+class SearchOrderByPageTypeTests(SimpleTestCase):
+    """Search results follow the page-type order (connector bug: they were newest first)."""
+
+    def hit(self, id, title, tags, priority, date):
+        return {'id': id, 'title': title, 'slug': str(id), 'tags': tags, 'search_priority': priority,
+                'modified_date': date}
+
+    def test_type_order_applies_when_words_appear_in_any_order(self):
+        hits = [
+            self.hit(1, 'Medicaid hospital costs', ['Pregnancy'], 5, 300),
+            self.hit(2, 'Overview Women and Vitamin D', ['Overview', 'Pregnancy'], 8, 100),
+            self.hit(3, 'Summary of Pregnancy and Vitamin D', ['Summary'], 9, 200),
+            self.hit(4, 'Pregnancy', ['Details'], 7, 50),
+        ]
+        ordered = sort_hits_by_priority(hits, 'vitamin D pregnancy')
+        self.assertEqual([h['id'] for h in ordered], [3, 2, 4, 1])
+
+    def test_title_and_topic_matches_join_the_candidates(self):
+        mock_client, mock_index = Mock(), Mock()
+        mock_client.index.return_value = mock_index
+        main = {"hits": [self.hit(1, 'Medicaid hospital costs', ['Pregnancy'], 5, 300)], "totalHits": 890}
+        title_topic = {"hits": [self.hit(4, 'Pregnancy', ['Details'], 7, 50)]}
+        mock_index.search.side_effect = [main, title_topic]
+        with patch("search.search.get_search_client", return_value=mock_client), patch(
+            "search.search.fetch_overview_hits", return_value=[],
+        ):
+            results = search_pages("vitamin D pregnancy", limit=10)
+        self.assertEqual([h['id'] for h in results['hits']], [4, 1])
+        self.assertEqual(results['totalHits'], 890)
+        query, payload = mock_index.search.call_args_list[1].args
+        self.assertEqual(query, 'pregnancy')
+        self.assertEqual(payload['attributesToSearchOn'], ['title', 'tags'])
 
 
 class SearchPriorityTests(SimpleTestCase):
