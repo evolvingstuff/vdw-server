@@ -48,7 +48,9 @@ UNSUPPORTED_PROTOCOL_VERSION = -32022
 
 RESULT_TTL_MS = 3600000  # tool list and server description change only with a deploy
 FETCH_CHARS = 40000  # under Claude's ~150,000-character limit even with the JSON copy
-SEARCH_RESULTS = 15
+SEARCH_RESULTS = 25
+LIST_RESULTS = 50  # topic and recent lists
+MORE = ' total says how many there are; if next_offset is set, call again with offset=next_offset to see more.'
 BASE64_SENTINEL_RE = re.compile(r'^=\?base64\?(?P<data>.*)\?=$')
 
 SERVER_INFO = {
@@ -106,14 +108,18 @@ TOOLS = [
         'name': 'search',
         'title': 'Search VitaminDWiki',
         'description': (
-            f'Search VitaminDWiki pages by words in their title or text. Returns up to {SEARCH_RESULTS} pages, '
+            f'Search VitaminDWiki pages by words in their title or text. Returns {SEARCH_RESULTS} pages by default, '
             'most important first (summaries, overviews, details pages, then meta-analyses, RCTs, then other pages, newest '
             'first within each). Each result has id (pass it to fetch), title, url, type and updated date. '
-            'Titles state each study\'s headline finding.'
+            'Titles state each study\'s headline finding.' + MORE
         ),
         'inputSchema': {
             'type': 'object',
-            'properties': {'query': _string('Key words, e.g. "vitamin D asthma children".')},
+            'properties': {
+                'query': _string('Key words, e.g. "vitamin D asthma children".'),
+                'limit': _integer('How many pages to return.', 1, queries.MAX_LIMIT, SEARCH_RESULTS),
+                'offset': _integer('How many pages to skip, to see more.', 0, queries.MAX_SEARCH_DEPTH - 1, 0),
+            },
             'required': ['query'],
             'additionalProperties': False,
         },
@@ -169,7 +175,7 @@ TOOLS = [
         'description': (
             'List the pages that have every given topic: one topic for everything on it, several for pages on '
             'all of them (e.g. ["pregnancy", "asthma"]). sort "important" puts summaries, overviews, details pages, meta-analyses and RCTs '
-            'first; "recent" puts the newest first.'
+            f'first; "recent" puts the newest first. Returns {LIST_RESULTS} pages by default.' + MORE
         ),
         'inputSchema': {
             'type': 'object',
@@ -182,7 +188,7 @@ TOOLS = [
                     'description': 'Topic slugs from find_topics.',
                 },
                 'sort': {'type': 'string', 'enum': list(queries.SORTS), 'default': 'important'},
-                'limit': _integer('How many pages to return.', 1, queries.MAX_LIMIT, SEARCH_RESULTS),
+                'limit': _integer('How many pages to return.', 1, queries.MAX_LIST_LIMIT, LIST_RESULTS),
                 'offset': _integer('How many pages to skip, to see more.', 0, 100000, 0),
             },
             'required': ['topics'],
@@ -192,11 +198,11 @@ TOOLS = [
     {
         'name': 'recent_pages',
         'title': 'Newest VitaminDWiki pages',
-        'description': 'The most recently added or updated pages, newest first.',
+        'description': f'The most recently added or updated pages, newest first. Returns {LIST_RESULTS} by default.' + MORE,
         'inputSchema': {
             'type': 'object',
             'properties': {
-                'limit': _integer('How many pages to return.', 1, queries.MAX_LIMIT, SEARCH_RESULTS),
+                'limit': _integer('How many pages to return.', 1, queries.MAX_LIST_LIMIT, LIST_RESULTS),
                 'offset': _integer('How many pages to skip, to see more.', 0, 100000, 0),
             },
             'additionalProperties': False,
@@ -260,19 +266,22 @@ def _search_result(found: dict) -> dict:
             for r in found['results']
         ],
         'total': found['total'],
+        **({'next_offset': found['next_offset']} if 'next_offset' in found else {}),
     }
 
 
 TOOL_HANDLERS: Dict[str, Callable[[dict], dict]] = {
-    'search': lambda a: _search_result(queries.search(a['query'], limit=SEARCH_RESULTS)),
+    'search': lambda a: _search_result(
+        queries.search(a['query'], limit=a.get('limit', SEARCH_RESULTS), offset=a.get('offset', 0))
+    ),
     'fetch': lambda a: _fetch_result(queries.page(a['id'], max_chars=FETCH_CHARS)),
     'continue_page': lambda a: _fetch_result(queries.page(a['id'], start=a['start'], max_chars=FETCH_CHARS)),
     'find_topics': lambda a: queries.topics(a.get('query', ''), limit=a.get('limit', 20)),
     'topic_pages': lambda a: queries.topic_pages(
         a['topics'], sort=a.get('sort', 'important'),
-        limit=a.get('limit', SEARCH_RESULTS), offset=a.get('offset', 0),
+        limit=a.get('limit', LIST_RESULTS), offset=a.get('offset', 0),
     ),
-    'recent_pages': lambda a: queries.recent(limit=a.get('limit', SEARCH_RESULTS), offset=a.get('offset', 0)),
+    'recent_pages': lambda a: queries.recent(limit=a.get('limit', LIST_RESULTS), offset=a.get('offset', 0)),
 }
 
 

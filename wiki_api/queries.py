@@ -49,7 +49,8 @@ PAGE_TYPES = {
 OTHER_PAGE_TYPE = 'page'
 
 DEFAULT_LIMIT = 10
-MAX_LIMIT = 50
+MAX_LIMIT = 50  # search
+MAX_LIST_LIMIT = 200  # topic and recent lists (small items, no search cost)
 MAX_TOPICS_LIMIT = 100
 MAX_SEARCH_DEPTH = 1000  # search can't page past its first 1,000 hits
 DEFAULT_PAGE_CHARS = 15000  # about 4,000 tokens
@@ -113,6 +114,11 @@ def _search_hit_item(hit: dict) -> dict:
     }
 
 
+def _next_offset(offset: int, count: int, total: int) -> dict:
+    """{'next_offset': n} when more results remain, so a caller knows to ask for them."""
+    return {'next_offset': offset + count} if count and offset + count < total else {}
+
+
 def search(query: str, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
     """Pages matching words in their title or text, most important first."""
     query = (query or '').strip()
@@ -130,11 +136,14 @@ def search(query: str, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
             '(find topics by name, then list their pages).',
             status=503,
         )
+    items = [_search_hit_item(hit) for hit in results['hits']]
+    total = results.get('totalHits', 0)
     return {
         'query': query,
-        'total': results.get('totalHits', 0),
+        'total': total,
         'offset': offset,
-        'results': [_search_hit_item(hit) for hit in results['hits']],
+        'results': items,
+        **_next_offset(offset, len(items), min(total, MAX_SEARCH_DEPTH)),
     }
 
 
@@ -158,7 +167,7 @@ def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFA
         raise ApiError(f'at most {MAX_COMBINED_TOPICS} topics can be combined')
     if sort not in SORTS:
         raise ApiError(f"sort must be one of: {', '.join(SORTS)}")
-    check_range('limit', limit, 1, MAX_LIMIT)
+    check_range('limit', limit, 1, MAX_LIST_LIMIT)
     check_range('offset', offset, 0, 100000)
 
     index = get_topic_index()
@@ -167,25 +176,29 @@ def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFA
     except Tag.DoesNotExist as exc:
         raise ApiError(f'{exc}. Find topic slugs by searching topics by name first.', status=404)
     ids = index.ordered_page_ids(tags, sort=sort)
+    items = [_page_item(index.pages[pid]) for pid in ids[offset:offset + limit]]
     return {
         'topics': [{'name': t.name, 'slug': t.slug} for t in tags],
         'sort': sort,
         'total': len(ids),
         'offset': offset,
-        'results': [_page_item(index.pages[pid]) for pid in ids[offset:offset + limit]],
+        'results': items,
+        **_next_offset(offset, len(items), len(ids)),
     }
 
 
 def recent(limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
     """The most recently added or updated pages, newest first."""
-    check_range('limit', limit, 1, MAX_LIMIT)
+    check_range('limit', limit, 1, MAX_LIST_LIMIT)
     check_range('offset', offset, 0, 100000)
     index = get_topic_index()
     ids = index.recent_page_ids()
+    items = [_page_item(index.pages[pid]) for pid in ids[offset:offset + limit]]
     return {
         'total': len(ids),
         'offset': offset,
-        'results': [_page_item(index.pages[pid]) for pid in ids[offset:offset + limit]],
+        'results': items,
+        **_next_offset(offset, len(items), len(ids)),
     }
 
 

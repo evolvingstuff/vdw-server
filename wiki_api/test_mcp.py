@@ -110,13 +110,23 @@ class McpTests(TestCase):
                           'search_priority': 8, 'modified_date': 1704067200}], 'totalHits': 1}
         with patch('wiki_api.queries.search_pages', return_value=hits) as search_pages:
             result = self._legacy_call('search', {'query': 'bone'})
-        search_pages.assert_called_once_with('bone', limit=15, offset=0)
+        search_pages.assert_called_once_with('bone', limit=25, offset=0)
+        self.assertNotIn('next_offset', result['structuredContent'])
         self.assertFalse(result['isError'])
         self.assertEqual(result['structuredContent']['results'], [{
             'id': 'overview-bone', 'title': 'Overview Bone', 'url': 'https://wiki.example.com/pages/overview-bone/',
             'type': 'overview', 'updated': '2024-01-01',
         }])
         self.assertEqual(json.loads(result['content'][0]['text']), result['structuredContent'])
+
+    def test_search_says_how_to_see_more(self):
+        hits = {'hits': [{'id': 1, 'title': 'Overview Bone', 'slug': 'overview-bone',
+                          'search_priority': 8, 'modified_date': 1704067200}], 'totalHits': 300}
+        with patch('wiki_api.queries.search_pages', return_value=hits) as search_pages:
+            result = self._legacy_call('search', {'query': 'bone', 'limit': 1, 'offset': 40})
+        search_pages.assert_called_once_with('bone', limit=1, offset=40)
+        self.assertEqual(result['structuredContent']['next_offset'], 41)
+        self.assertEqual(result['structuredContent']['total'], 300)
 
     def test_search_down_says_to_use_topics(self):
         from meilisearch.errors import MeilisearchCommunicationError
