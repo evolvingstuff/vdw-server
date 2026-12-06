@@ -160,3 +160,53 @@ class TopicBrowserTests(TestCase):
         self.assertContains(after, '>Bone (4)</a>')
         self.assertContains(after, '>Infant-Child (2)</a>')
         self.assertNotContains(after, 'Tags:</strong>')
+
+
+class TopicChangeRefreshTests(TestCase):
+    """Creating, renaming or deleting a topic updates the affected pages without a reindex."""
+
+    def setUp(self):
+        for target in ('pages.signals.index_page', 'pages.signals.remove_page_from_search'):
+            patcher = patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        inline = patch('tags.page_refresh.run_in_background', side_effect=lambda work: work())
+        inline.start()
+        self.addCleanup(inline.stop)
+        client = patch('tags.page_refresh.get_search_client')
+        self.search_index = client.start().return_value.index.return_value
+        self.addCleanup(client.stop)
+
+        self.overview = Tag.objects.create(name='Overview for doctors', slug='overview-for-doctors')
+        self.genes = Page.objects.create(title='229 Genes related to vitamin D', status='published', content_md='x')
+        self.genes.tags.set([self.overview])
+        self.zinc_page = Page.objects.create(title='Zinc and vitamin D', status='published', content_md='x')
+        self.search_index.add_documents.reset_mock()
+
+    def indexed(self):
+        return {doc['id']: doc for call in self.search_index.add_documents.call_args_list for doc in call.args[0]}
+
+    def test_new_topic_links_and_reindexes_pages_with_it_in_the_title(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            zinc = Tag.objects.create(name='Zinc', slug='zinc')
+        self.assertIn(zinc, self.zinc_page.derived_tags.all())
+        self.assertIn('Zinc', self.indexed()[self.zinc_page.pk]['tags'])
+        self.assertNotIn(self.genes.pk, self.indexed())
+
+    def test_rename_reindexes_tagged_pages_with_the_new_rank(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.overview.name = 'For doctors'
+            self.overview.save()
+        doc = self.indexed()[self.genes.pk]
+        self.assertEqual(doc['tags'], ['For doctors'])
+        self.assertEqual(doc['search_priority'], 0)
+
+    def test_saving_without_changes_does_nothing(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.overview.save()
+        self.search_index.add_documents.assert_not_called()
+
+    def test_delete_reindexes_pages_that_had_it(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.overview.delete()
+        self.assertEqual(self.indexed()[self.genes.pk]['tags'], [])
