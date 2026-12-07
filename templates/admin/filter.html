@@ -1,0 +1,12 @@
+{% load i18n admin_active_filters %}
+<details data-filter-title="{{ title }}" open{% if spec|filter_is_active %} class="vdw-filter-active"{% endif %}>
+  <summary>
+    {% blocktranslate with filter_title=title %} By {{ filter_title }} {% endblocktranslate %}
+  </summary>
+  <ul>
+  {% for choice in choices %}
+    <li{% if choice.selected %} class="selected"{% endif %}>
+    <a href="{{ choice.query_string|iriencode }}">{{ choice.display }}</a></li>
+  {% endfor %}
+  </ul>
+</details>

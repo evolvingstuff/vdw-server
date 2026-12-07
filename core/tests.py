@@ -1,4 +1,5 @@
-from django.test import SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
 from django.template.loader import render_to_string
 
 from helper_functions.markdown import render_markdown
@@ -134,3 +135,29 @@ Anchor[^6]
 
         self.assertIn('<a href="/pages/acne/">Acne</a>', html)
         self.assertNotIn('[Acne]', html)
+
+
+class AdminActiveFiltersTests(TestCase):
+    def setUp(self) -> None:
+        user = get_user_model().objects.create_superuser('admin', 'a@example.com', 'pw')
+        self.client.force_login(user)
+
+    def test_no_bar_without_filters(self) -> None:
+        response = self.client.get('/admin/posts/page/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'class="vdw-active-filters"')
+
+    def test_bar_lists_each_active_filter_with_remove_link(self) -> None:
+        response = self.client.get(
+            '/admin/posts/page/',
+            {'status__exact': 'published', 'modified_date__from': '2024-01-01', 'q': 'liver'},
+        )
+        html = response.content.decode()
+
+        self.assertIn('class="vdw-active-filters"', html)
+        self.assertIn('Status: Published', html)
+        self.assertIn('Modified date: from 2024-01-01', html)
+        self.assertIn('Search: &quot;liver&quot;', html)
+        self.assertIn('href="?modified_date__from=2024-01-01&amp;q=liver"', html)
+        self.assertEqual(html.count('class="vdw-filter-active"'), 2)
