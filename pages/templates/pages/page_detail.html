@@ -43,7 +43,15 @@
 
 <script>
 (function() {
-    function normalizeTocHeadingText(value) {
+    function trimHeadingText(text, maxLength) {
+        const trimmed = text.replace(/\s*[:\-|.,;]+$/g, '').trim();
+        return trimmed.length > maxLength
+            ? trimmed.slice(0, maxLength - 3).trimEnd() + '...'
+            : trimmed;
+    }
+
+    // Removes leftover wiki markup, and citations that were run into the heading.
+    function cleanHeadingText(value) {
         let cleaned = (value || '').replace(/\s+/g, ' ').trim();
         cleaned = cleaned.replace(/\{(?:FONT(?:\s*\([^}]*\))?|LIST\(\)|include|category|ANAME\(\)|ANAME)\}/gi, ' ');
         cleaned = cleaned.replace(/\*\*/g, '');
@@ -56,31 +64,32 @@
             /\s\[\s*doi:/i,
             /\s\*+\s+/,
             /\*(?=[A-Z])/,
-            /\s"(?:[^"]*)$/,
         ];
         for (const pattern of cutoffPatterns) {
             const match = cleaned.match(pattern);
-            if (match && match.index !== undefined && match.index > 20) {
+            if (match && match.index > 20) {
                 cleaned = cleaned.slice(0, match.index).trim();
             }
         }
-
-        const sourceTail = cleaned.match(/\s(?:PDF|Journal|Review|Systematic review|Perplexity AI|Nature Medicine)\b/i);
-        if (sourceTail && sourceTail.index !== undefined && sourceTail.index > 25) {
-            cleaned = cleaned.slice(0, sourceTail.index).trim();
-        }
-        cleaned = cleaned.replace(/[ \t]{2,}/g, ' ').trim();
-
-        const numberedListStart = cleaned.match(/\s(?:Highlights\s+)?1\.\s/i);
-        if (numberedListStart) {
-            cleaned = cleaned.slice(0, numberedListStart.index).trim();
-        }
-
-        cleaned = cleaned.replace(/\s*[:\-|.,;]+$/g, '').trim();
-        if (cleaned.length > 140) {
-            cleaned = cleaned.slice(0, 137).trimEnd() + '...';
-        }
         return cleaned;
+    }
+
+    // Section addresses (#...) are built from a shortened heading. Keep these
+    // rules as they are: changing them breaks links people have already shared.
+    function headingAnchorText(cleaned) {
+        const cutoffs = [
+            [/\s"(?:[^"]*)$/, 20],
+            [/\s(?:PDF|Journal|Review|Systematic review|Perplexity AI|Nature Medicine)\b/i, 25],
+            [/\s(?:Highlights\s+)?1\.\s/i, -1],
+        ];
+        let shortened = cleaned;
+        for (const [pattern, minIndex] of cutoffs) {
+            const match = shortened.match(pattern);
+            if (match && match.index > minIndex) {
+                shortened = shortened.slice(0, match.index).trim();
+            }
+        }
+        return trimHeadingText(shortened, 140);
     }
 
     function initTOC() {
@@ -109,10 +118,12 @@
 
         headings.forEach((heading, index) => {
             const rawHeadingText = heading.textContent || '';
-            const tocHeadingText = normalizeTocHeadingText(rawHeadingText) || rawHeadingText.trim();
+            const cleanedHeadingText = cleanHeadingText(rawHeadingText);
+            const tocHeadingText = trimHeadingText(cleanedHeadingText, 300) || rawHeadingText.trim();
 
             if (!heading.id) {
-                const slug = tocHeadingText.toLowerCase().trim()
+                const anchorText = headingAnchorText(cleanedHeadingText) || rawHeadingText.trim();
+                const slug = anchorText.toLowerCase().trim()
                     .replace(/[^\w\s-]/g, '').replace(/\s+/g, '-')
                     .replace(/-+/g, '-').replace(/^-+|-+$/g, '');
                 heading.id = slug || 'heading-' + index;
