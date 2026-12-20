@@ -13,7 +13,12 @@ class PublicTemplateAnalyticsTests(SimpleTestCase):
             html.count('https://plausible.io/js/pa-wNKxJD3dRHf4_0-F_ndhf.js'),
             1,
         )
-        self.assertEqual(html.count('plausible.init()'), 1)
+        self.assertEqual(html.count('plausible.init('), 1)
+
+    def test_no_tracking_in_staff_preview(self):
+        html = render_to_string('pages/page_detail.html', {'is_preview': True, 'page': {'title': 'Draft'}})
+        self.assertNotIn('plausible.io/js/', html)
+        self.assertNotIn('reader_events.js', html)
 
 
 class MarkdownFootnoteTests(SimpleTestCase):

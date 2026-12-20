@@ -7,12 +7,7 @@
     {% block meta_description %}{% endblock %}
     {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
     {% block robots %}{% endblock %}
-    <!-- Privacy-friendly analytics by Plausible -->
-    <script async src="https://plausible.io/js/pa-wNKxJD3dRHf4_0-F_ndhf.js"></script>
-    <script>
-        window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
-        plausible.init()
-    </script>
+    {% if not is_preview %}{% include 'components/analytics.html' %}{% endif %}
     {% load static static_version %}
     <script defer src="{% versioned_static 'pages/js/global_search.js' %}"></script>
     {% block content_scripts %}{% endblock %}

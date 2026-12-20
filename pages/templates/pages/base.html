@@ -3,6 +3,9 @@
 
 {% block content_scripts %}
     {% if page %}
+        {% if not is_preview %}
+            <script defer src="{% versioned_static 'pages/js/reader_events.js' %}"></script>
+        {% endif %}
         <script defer src="{% versioned_static 'pages/js/legacy_box_rendering.js' %}"></script>
         <script defer src="{% versioned_static 'pages/js/article_content.js' %}"></script>
     {% endif %}

@@ -1,0 +1,20 @@
+<script async src="https://plausible.io/js/pa-wNKxJD3dRHf4_0-F_ndhf.js"></script>
+<script>
+    window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+    plausible.init({
+        transformRequest(payload) {
+            // Preserve campaign attribution without forwarding site searches,
+            // section text or arbitrary parameters on paper and download links.
+            const page = new URL(payload.u);
+            const campaigns = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ref', 'source'];
+            for (const key of [...page.searchParams.keys()]) {
+                if (!campaigns.includes(key)) page.searchParams.delete(key);
+            }
+            page.hash = '';
+            payload.u = page.href;
+            if (payload.r) payload.r = payload.r.split(/[?#]/, 1)[0];
+            if (payload.p && payload.p.url) payload.p.url = payload.p.url.split(/[?#]/, 1)[0];
+            return payload;
+        }
+    });
+</script>

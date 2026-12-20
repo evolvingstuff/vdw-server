@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>VitaminDWiki · Traffic comparison</title>
+<style>
+:root{font:16px/1.5 system-ui,sans-serif;color:#173346;background:#f3f6f7;--blue:#215c98;--teal:#067667;--ink:#122e44;--line:#dce5ea}
+*{box-sizing:border-box}
+body{max-width:1120px;margin:auto;padding:clamp(14px,4vw,44px);font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0 0 .6rem}
+h1{font-size:clamp(1.8rem,5vw,2.9rem);letter-spacing:-.04em;line-height:1.15}
+h2{font-size:1.35rem}h3{font-size:1rem;margin-top:1.2rem}
+small,.note{font-size:.87rem;color:#506677}
+header,section,article{border-radius:14px;padding:clamp(14px,2.7vw,28px)}
+header{background:#133650;color:white;margin-bottom:20px}
+header p{color:#cde2ec}
+header .kicker{color:#ffd166;letter-spacing:.13em;font-size:.76rem;font-weight:700;text-transform:uppercase}
+.periods,.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,385px),1fr));gap:18px}
+.periods{border-top:1px solid #547083;padding-top:16px;margin-top:20px}
+.periods b{color:#ccdeea;font-size:.85rem;display:block}
+article,section{background:white;border:1px solid var(--line);min-width:0}
+section{margin-top:18px}
+table{border-collapse:collapse;width:100%;font-size:.91rem}
+td,th{text-align:right;border-bottom:1px solid var(--line);padding:9px 4px;vertical-align:top;overflow-wrap:anywhere}
+th{color:#506677;font-weight:600;font-size:.81rem}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+.cards tr:first-child td{font-weight:700;color:var(--ink);font-size:1.04rem}
+.cards th:nth-child(2){color:var(--blue)}.cards th:nth-child(3){color:var(--teal)}
+figure{margin:18px 0 0}
+.bars{display:flex;gap:1px;height:78px;align-items:end;border-bottom:1px solid var(--line)}
+.bars span{background:var(--blue);flex:1;height:var(--height)}
+figure+figure span{background:var(--teal)!important}
+.bars .flag{background:#c56322!important}
+figcaption{font-weight:600;font-size:.83rem}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--blue);font-weight:600}
+.note{margin-top:12px}
+.warn{color:#994516;font-weight:650}
+.scroll{overflow-x:auto}
+.scroll table{min-width:430px}
+@media(max-width:480px){body{padding:10px}.cards td,.cards th{font-size:.8rem}.cards td:first-child{max-width:98px}.cards tr:first-child td{font-size:.88rem}}
+@media print{body{padding:0;background:white}.cards,.periods{grid-template-columns:1fr 1fr}article,section{padding:12px}header,.bars{print-color-adjust:exact}tr,figure{break-inside:avoid}summary{display:none}.scroll{overflow:visible}}
+</style>
+</head>
+<body>
+<header>
+<p class="kicker">VitaminDWiki &nbsp; / &nbsp; Private report</p>
+<h1>Traffic and reader actions</h1>
+<p>Two consecutive {{ days }}-day periods from Plausible. Changes may have more than one cause.</p>
+<div class="periods"><div><b>Earlier</b>{{ periods.0 }}</div><div><b>Later</b>{{ periods.1 }}</div></div>
+</header>
+<main>
+<div class="cards">
+{% for group in groups %}
+<article>
+<h2>{{ group.label }}</h2>
+<table>
+<thead><tr><th>Measure</th><th>Earlier</th><th>Later</th><th>Change</th></tr></thead>
+<tbody>{% for name,before,after,change in group.metrics %}
+<tr><td>{{ name }}</td><td>{{ before }}</td><td>{{ after }}</td><td>{{ change }}</td></tr>
+{% endfor %}</tbody>
+</table>
+{% for window in group.windows %}
+<figure><figcaption>{% cycle 'Earlier' 'Later' %} · daily visits</figcaption>
+<div class="bars" aria-hidden="true">
+{% for day,n,flag,height in window.bars %}<span title="{{ day }} · {{ n }} visits" style="--height:{{ height }}%" {% if flag %}class="flag"{% endif %}></span>{% endfor %}
+</div></figure>
+{% endfor %}
+<details><summary>Daily counts</summary><table><thead><tr><th>Date</th><th>Visits</th><th>Review</th></tr></thead><tbody>
+{% for window in group.windows %}{% for day,n,flag,height in window.bars %}
+<tr><td>{{ day }}</td><td>{{ n }}</td><td>{% if flag %}Check spike{% endif %}</td></tr>
+{% endfor %}{% endfor %}</tbody></table></details>
+</article>
+{% endfor %}
+</div>
+<p class="note">The two charts within each panel use the same scale. <span class="warn">Orange</span> marks unusually large days with low engagement. Flagged days include genuine visitors. Estimates use daily bounce rates rounded by Plausible.{% if entries %} Google includes Scholar and is part of all traffic.{% endif %}</p>
+<section>
+<h2>What readers did</h2>
+<p>Each cell shows <b>unique converters / total actions / actions per 100 visits</b>. A reader can take several actions. The last number measures frequency.</p>
+{% for group in groups %}
+<h3>{{ group.label }}</h3>
+<div class="scroll"><table><thead><tr><th>Goal</th><th>Earlier</th><th>Later</th></tr></thead>
+<tbody>{% for goal,earlier,later in group.goals %}
+<tr><td>{{ goal }}</td><td>{{ earlier }}</td><td>{{ later }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% endfor %}
+<p class="note">A dash means no matching goal row or no export for that exact period. Export each period separately to fill these columns. Research and newsletter clicks can also appear in outbound clicks. Never add those rows together. Compare only periods with the same tracking in place.</p>
+</section>
+{% if acquisition %}
+<section>
+<h2>Where visitors came from</h2>
+<p>Compare search, email, video and social reach. These are visitor counts. A source can also appear in a channel total.</p>
+<table><thead><tr><th>Channel or source</th><th>Earlier</th><th>Later</th><th>Change</th></tr></thead>
+<tbody>{% for name,earlier,later,delta in acquisition %}
+<tr><td>{{ name }}</td><td>{{ earlier }}</td><td>{{ later }}</td><td>{{ delta }}</td></tr>
+{% endfor %}</tbody></table>
+<p class="note">Counts require matching all-traffic exports for each period. A dash means the row or comparison is unavailable. The substack source excludes links that Plausible attributes to other sources.</p>
+</section>
+{% endif %}
+<section>
+<h2>Traffic to investigate</h2>
+<p>All traffic across the supplied dates, {{ review.span }}. All visits remain in the totals. These patterns alone cannot identify bots or connect a source to a spike.</p>
+<h3>Unusual sources</h3>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Export dates</th><th>Visitors</th><th>Bounce</th><th>Avg. visit</th></tr></thead>
+<tbody>{% for source,period,n,bounce,duration in review.sources %}
+<tr><td>{{ source }}</td><td>{{ period }}</td><td>{{ n }}</td><td>{{ bounce }}%</td><td>{{ duration }}s</td></tr>
+{% empty %}<tr><td colspan="5">No matching sources in the supplied rows.</td></tr>{% endfor %}</tbody></table></div>
+<p class="note">Review sources with at least 100 visitors, at least 98% bounce and an average visit of 3 seconds or less. Source rows cover whole exports and may overlap.</p>
+<h3>Unusual days</h3>
+<table><thead><tr><th>Day</th><th>Visits</th><th>Views / visit</th><th>Bounce</th></tr></thead>
+<tbody>{% for day,n,views,bounce in review.spikes %}
+<tr><td>{{ day }}</td><td>{{ n }}</td><td>{{ views }}</td><td>{{ bounce }}</td></tr>
+{% empty %}<tr><td colspan="4">No matching days.</td></tr>{% endfor %}</tbody></table>
+<p class="note">Flags require at least 100 visits and three times the median, at least 94% bounce and at most 1.3 views per visit. Charts use each period’s median. The table uses the full daily series (median {{ review.median }}). Check the source and landing page in Plausible on those dates before taking action.</p>
+</section>
+{% if entries %}
+<section>
+<h2>Where Google readers landed</h2>
+<p>Top articles from each Google export. The export may omit less visited pages. A missing page has an unknown count.</p>
+{% for export in entries %}
+<h3>{{ export.period }}</h3>
+<p class="note">The entry list covers {{ export.shown }} of {{ export.total }} visits including directories and the homepage.</p>
+<table><thead><tr><th>Article path</th><th>Entrances</th></tr></thead>
+<tbody>{% for path,n in export.top %}<tr><td>{{ path }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
+{% endfor %}
+</section>
+{% endif %}
+</main>
+</body>
+</html>

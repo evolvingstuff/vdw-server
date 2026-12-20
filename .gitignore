@@ -10,6 +10,9 @@ logs/
 data.ms/*
 .DS_Store
 tmp/
+# Local traffic reports and Plausible downloads
+docs/audience/
+Plausible export *.zip
 # Symlinked agents config
 AGENTS.md
 # Symlinked claude compatibility stub

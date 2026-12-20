@@ -6,6 +6,7 @@
     const dialog = document.querySelector('article > .article-share');
     const field = dialog.querySelector('textarea');
     const copyLink = dialog.querySelector('[data-copy-link]');
+    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
     const email = dialog.querySelector('a');
     email.href = 'mailto:?subject=' + encodeURIComponent(title.replace(/[\r\n]+/g, ' ')) +
         '&body=' + encodeURIComponent(url);
@@ -46,6 +47,7 @@
         }
         const status = tools.querySelector('[role=status]');
         status.textContent = 'Citation copied';
+        tools.dispatchEvent(new Event('vdw:citation-copied'));
         clearTimeout(feedbackTimer);
         feedbackTimer = setTimeout(() => { status.textContent = ''; }, 3000);
     }

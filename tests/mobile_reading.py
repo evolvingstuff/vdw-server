@@ -66,8 +66,54 @@ def offline_page(browser):
     return page
 
 
+def check_reader_events(page):
+    # The real network script is blocked. Inspect only the site's local Plausible queue.
+    page.goto(ORIGIN + '/pages/first/?q=private&utm_source=email#heading')
+    payload = page.evaluate("""() => plausible.o.transformRequest({
+        u: location.href, r: 'https://example.org/?q=private',
+        p: {url: 'https://doi.org/10.1000/example?token=secret#heading'}
+    })""")
+    assert payload == {'u': ORIGIN + '/pages/first/?utm_source=email',
+                       'r': 'https://example.org/', 'p': {'url': 'https://doi.org/10.1000/example'}}
+    assert page.evaluate('!plausible.q')
+    page.evaluate("""() => {
+        // Prevent navigation after our handler runs. Insert links after page load as
+        // the archive cleanup script does when it recognizes a bare DOI.
+        for (const event of ['click', 'auxclick']) {
+            document.addEventListener(event, e => e.preventDefault());
+        }
+        window.follow = (href, type = 'click', button = 0, container = '.markdown-content') => {
+            const link = document.createElement('a');
+            link.href = href;
+            link.innerHTML = '<b>private</b>';
+            document.querySelector(container).appendChild(link);
+            link.firstChild.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, button}));
+        };
+        follow('/pages/second/?q=private');
+        follow('https://doi.org/10.1000/example#section', 'auxclick', 1);
+        follow('https://pubmed.ncbi.nlm.nih.gov/1234/');
+        follow('https://hlahore.substack.com/');
+        follow('/pages/first');
+        follow('#heading');
+        follow('/pages/recent/');
+        follow('/pages/second/preview/');
+        follow('https://doi.org.example.org/10.1000/abc');
+        follow('https://pubmed.ncbi.nlm.nih.gov/?term=private');
+        follow('/pages/other/', 'auxclick', 2);
+        follow('/pages/other/', 'click', 0, '.post-footer');
+        follow('https://other.substack.com/');
+    }""")
+    assert page.evaluate('plausible.q.map(args => Array.from(args))') == [
+        [name, {'interactive': False}] for name in
+        ('Article link clicked', 'Research link clicked', 'Research link clicked', 'Newsletter link clicked')
+    ]
+    page.evaluate("() => { window.plausible = undefined; follow('/pages/second/'); }")
+    print('Reader actions and analytics privacy passed')
+
+
 def check_article_actions(page):
     url = ORIGIN + '/article'
+    page.goto('about:blank')  # Start with an empty event queue after the chat check.
     page.goto(url + '#saved-link')
     page.evaluate("""() => {
         window.scrollTo(0, 0);
@@ -104,12 +150,13 @@ def check_article_actions(page):
     assert dialog.locator('textarea').input_value() == citation
     assert dialog.locator('textarea').evaluate('e => e.selectionEnd - e.selectionStart === e.value.length')
     assert not dialog.locator('a').is_visible()
-    dialog.locator('button[type=submit]').click()
+    dialog.get_by_role('button', name='Close').click()
     page.click('[data-share]')
     dialog.locator('[data-copy-link]').click()
     assert dialog.locator('textarea').input_value() == url
     assert dialog.locator('[role=status]').inner_text() == 'Select and copy the text above.'
     page.keyboard.press('Escape')
+    assert page.evaluate('plausible.q.map(args => Array.from(args))') == [['Citation copied', {'interactive': False}]]
 
     page.emulate_media(media='print')
     assert not page.locator('.article-actions').is_visible()
@@ -131,6 +178,7 @@ def run(browser):
         json={'hits': [{'title': 'Test search hit', 'slug': 'test-hit'}], 'totalHits': 1},
     ))
     page.route(ORIGIN + '/article', lambda route: route.fulfill(content_type='text/html', body=article(BODY)))
+    page.route(ORIGIN + '/pages/first/**', lambda route: route.fulfill(content_type='text/html', body=article(BODY)))
     page.route(ORIGIN + '/short', lambda route: route.fulfill(content_type='text/html', body=article('<p>No headings</p>', chat=False)))
     for width in (320, 390, 768, 1024, 1280):
         page.set_viewport_size({'width': width, 'height': 844})
@@ -197,6 +245,7 @@ def run(browser):
     page.locator('#ai-chat-toggle').wait_for()
     page.set_viewport_size({'width': 768, 'height': 844})
     check_article_actions(page)
+    check_reader_events(page)
     assert not errors, errors
 
 

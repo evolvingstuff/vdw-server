@@ -41,6 +41,9 @@ conversion_md_to_db_v1.py
 # Documentation
 README.md
 PLAN.md
+docs/audience/
+tmp/traffic*.html
+Plausible export *.zip
 
 # Static files (will be collected in container)
 static/

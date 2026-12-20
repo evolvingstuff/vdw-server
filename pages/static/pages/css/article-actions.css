@@ -74,9 +74,9 @@
 }
 
 .article-share::backdrop { background: rgb(12 38 57 / 45%); }
-.article-share form { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.article-share header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .article-share h2 { font-size: 1.25rem; margin: 0; }
-.article-share form button { width: 44px; font-size: 1.5rem; }
+.article-share header button { width: 44px; font-size: 1.5rem; }
 .article-share textarea {
     display: block;
     width: 100%;
