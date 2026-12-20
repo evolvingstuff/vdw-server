@@ -1,0 +1,130 @@
+"""Offline UI smoke test. Run with Python and Playwright Chromium installed.
+
+    .venv/bin/python tests/mobile_reading.py
+
+Set CHROMIUM_EXECUTABLE to use a particular installed Chromium build.
+"""
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import django
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'vdw_server.settings')
+django.setup()
+
+from django.template.loader import render_to_string
+from pages.views import prepare_content_html
+
+ORIGIN = 'https://wiki.test'
+BODY = """
+<h2>First section</h2><ul><li>One</li><li>Two</li></ul>
+<img src="/chart.svg" width="1200" height="600" style="width:1200px;height:600px">
+<table><tr>""" + '<td>Measurement</td>' * 12 + """</tr></table>
+<p style="margin-bottom:100vh">Content before target</p>
+<h2>First section</h2>
+<p style="margin-bottom:100vh">Second heading</p>
+<h3>First section 2</h3>
+<h3 id="saved-link">Existing bookmark</h3>
+<p style="margin-bottom:100vh">Last paragraph</p>
+"""
+
+
+def article(body, title="Vitamin D research and studies", chat=True):
+    return render_to_string('pages/page_detail.html', {
+        'page': SimpleNamespace(title=title, content_html=prepare_content_html(body), content_md=''),
+        'ai_chat_origin': 'https://chat.test' if chat else '',
+    })
+
+
+def offline_page(browser):
+    page = browser.new_page(reduced_motion='reduce', viewport={'width': 390, 'height': 844})
+    page.set_default_timeout(3500)
+    assets = ROOT / 'pages/static/pages'
+    files = {f'/static/pages/{path.relative_to(assets)}': path for path in assets.rglob('*') if path.is_file()}
+
+    def route_request(route):
+        path = route.request.url.removeprefix(ORIGIN).split('?')[0]
+        if path in files:
+            route.fulfill(path=files[path])
+        elif path == '/chart.svg':
+            route.fulfill(content_type='image/svg+xml', body='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600"/>')
+        else:
+            route.abort()
+
+    page.route('**/*', route_request)
+    return page
+
+
+def run(browser):
+    page = offline_page(browser)
+    errors = []
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.route(ORIGIN + '/article', lambda route: route.fulfill(content_type='text/html', body=article(BODY)))
+    page.route(ORIGIN + '/short', lambda route: route.fulfill(content_type='text/html', body=article('<p>No headings</p>', chat=False)))
+    for width in (320, 390, 768, 1024, 1280):
+        page.set_viewport_size({'width': width, 'height': 844})
+        page.goto(ORIGIN + '/article')
+        details = page.locator('#post-toc details')
+        assert details.evaluate('e => e.open') == (width > 860)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.locator('table').evaluate('e => e.scrollWidth > e.clientWidth')
+        if width <= 768:
+            assert page.locator('article img').evaluate('e => Math.abs(e.width / e.height - 2) < 0.03')
+        if width <= 1040:
+            controls = page.locator('.reading-tools button').all()
+            boxes = [button.bounding_box() for button in controls]
+            assert all(box and box['height'] >= 44 for box in boxes)
+            assert all(a['x'] + a['width'] <= b['x'] for a, b in zip(boxes, boxes[1:]))
+            page.click('#show-contents')
+        assert details.evaluate('e => e.open')
+        page.locator('#toc-list a').nth(1).press('Enter')
+        assert page.url.endswith('#first-section--2')
+        assert details.evaluate('e => e.open') == (width > 860)
+        assert page.evaluate("""() => {
+            const top = document.querySelector('#first-section--2').getBoundingClientRect().top;
+            return top >= document.querySelector('#global-search-bar').offsetHeight && top < 160;
+        }""")
+        page.click('#scroll-to-bottom')
+        assert page.evaluate('scrollY + innerHeight >= document.documentElement.scrollHeight - 1')
+        page.click('#scroll-to-top')
+        assert page.evaluate('scrollY === 0')
+        if width <= 860:
+            page.focus('#global-search-input')
+            assert not page.locator('#ai-chat-toggle').is_visible()
+            page.locator('#global-search-input').blur()
+            page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+            assert details.evaluate('e => e.open')
+            page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+            assert not details.evaluate('e => e.open')
+        assert page.locator('#first-section-2').text_content() == 'First section 2'
+        page.goto(ORIGIN + '/short')
+        assert not page.locator('#ai-chat-toggle').count()
+        assert not page.locator('#show-contents').is_visible()
+        assert not page.locator('#post-toc').is_visible()
+        for fragment in ('saved-link', 'first-section--2'):
+            page.goto(ORIGIN + '/article#' + fragment)
+            page.wait_for_function("""() => {
+                const y = document.querySelector(location.hash).getBoundingClientRect().top;
+                return y >= document.querySelector('#global-search-bar').offsetHeight && y < 160;
+            }""")
+        print(f'{width}px passed')
+    page.set_viewport_size({'width': 320, 'height': 568})
+    page.route('https://chat.test/', lambda route: route.fulfill(
+        content_type='text/html',
+        body="""<button onclick="parent.postMessage({type: 'vdw-chat-close'}, 'https://wiki.test')">Close</button>""",
+    ))
+    page.click('#ai-chat-toggle')
+    assert page.locator('#ai-chat-panel').bounding_box()['height'] == 568
+    page.frame_locator('#ai-chat-panel iframe').locator('button').click()
+    page.locator('#ai-chat-toggle').wait_for()
+    assert not errors, errors
+
+
+if __name__ == '__main__':
+    with sync_playwright() as driver:
+        run(driver.chromium.launch(executable_path=os.getenv('CHROMIUM_EXECUTABLE')))

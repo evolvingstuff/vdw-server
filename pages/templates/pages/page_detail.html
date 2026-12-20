@@ -5,13 +5,19 @@
 
 {% block meta_description %}{% with description=page|meta_description %}{% if description %}<meta name="description" content="{{ description }}">{% endif %}{% endwith %}{% endblock %}
 
+{% block contents_shortcut %}
+    <button id="show-contents" type="button" aria-controls="post-toc" hidden>Contents</button>
+{% endblock %}
+
 {% block content %}
 	<article>
 	    <h1>{{ page.title }}</h1>
 
-	    <nav class="post-toc" id="post-toc" style="margin: 1.5em 0 2em 0; padding: 1em; background: #f8f9fa; border: 1px solid #e1e5e9; border-radius: 8px; display: none;">
-	        <div style="font-size: 0.9em; font-weight: 600; color: #666; margin-bottom: 0.75em; text-transform: uppercase; letter-spacing: 0.5px;">On this page</div>
-	        <ul id="toc-list" style="margin: 0; padding: 0; list-style: none;"></ul>
+	    <nav aria-label="Article contents" hidden id="post-toc" class="post-toc">
+	        <details>
+	            <summary>On this page</summary>
+	            <ul id="toc-list"></ul>
+	        </details>
 	    </nav>
 
 	    <div class="markdown-content">
@@ -100,21 +106,13 @@
         if (!contentEl || !tocContainer || !tocList) return;
 
         const headings = contentEl.querySelectorAll('h1, h2, h3, h4, h5, h6');
-        if (headings.length === 0) {
-            tocContainer.style.display = 'none';
-            return;
-        }
+        if (!headings.length) return;
 
-        const headingLevels = Array.from(headings).map(h => {
-            const numeric = parseInt(h.tagName.substring(1), 10);
-            return Number.isNaN(numeric) ? null : numeric;
-        }).filter(level => level !== null);
+        const disclosure = tocContainer.querySelector('details');
+        const phone = window.matchMedia('(max-width: 860px), (max-height: 500px)');
+        disclosure.open = !phone.matches;
 
-        const uniqueLevels = Array.from(new Set(headingLevels)).sort((a, b) => a - b);
-        const levelDepthLookup = new Map();
-        uniqueLevels.forEach((level, depth) => {
-            levelDepthLookup.set(level, depth);
-        });
+        const topLevel = Math.min(...Array.from(headings, h => Number(h.tagName.slice(1))));
 
         headings.forEach((heading, index) => {
             const rawHeadingText = heading.textContent || '';
@@ -126,47 +124,51 @@
                 const slug = anchorText.toLowerCase().trim()
                     .replace(/[^\w\s-]/g, '').replace(/\s+/g, '-')
                     .replace(/-+/g, '-').replace(/^-+|-+$/g, '');
-                heading.id = slug || 'heading-' + index;
+                const baseId = slug || 'heading-' + index;
+                let id = baseId;
+                // The slugger collapses double dashes. Use them for repeats so a later
+                // heading like "Results 2" keeps its existing #results-2 bookmark.
+                for (let suffix = 2; document.getElementById(id); suffix++) {
+                    id = baseId + '--' + suffix;
+                }
+                heading.id = id;
             }
 
             const li = document.createElement('li');
-            li.style.cssText = 'margin: 0.4em 0; padding: 0 0 0 1.5em; position: relative;';
-
-            const bullet = document.createElement('span');
-            bullet.textContent = '•';
-            bullet.setAttribute('aria-hidden', 'true');
-            bullet.style.cssText = 'position: absolute; left: 0; top: 0.45em; transform: translateY(-50%); color: #3498db; font-size: 1em;';
-            li.appendChild(bullet);
-
-            const headingLevel = parseInt(heading.tagName.substring(1), 10);
-            const depth = levelDepthLookup.get(headingLevel) ?? 0;
+            if (Number(heading.tagName.slice(1)) > topLevel) li.className = 'toc-subheading';
 
             const link = document.createElement('a');
-            link.href = '#' + heading.id;
+            link.href = '#' + encodeURIComponent(heading.id);
             link.textContent = tocHeadingText;
-            link.style.cssText = 'color: #3498db; text-decoration: none; display: inline-block;';
-            link.style.fontWeight = depth === 0 ? '600' : '400';
-            link.style.fontStyle = depth >= 2 ? 'italic' : 'normal';
-            link.style.setProperty(
-                'font-size',
-                depth === 0 ? '1.12em' : (depth >= 2 ? '0.86em' : '0.96em'),
-                'important'
-            );
-
-            link.addEventListener('click', function(e) {
-                e.preventDefault();
-                const navBar = document.getElementById('global-search-bar');
-                const offset = (navBar ? navBar.offsetHeight : 0) + 12;
-                const targetPos = heading.getBoundingClientRect().top + window.pageYOffset - offset;
-                window.scrollTo({ top: targetPos, behavior: 'smooth' });
-                if (history.pushState) history.pushState(null, null, '#' + heading.id);
+            link.addEventListener('click', function(event) {
+                // Let the browser handle focus, URL history and section navigation.
+                if (phone.matches && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                    disclosure.open = false;
+                }
             });
 
             li.appendChild(link);
             tocList.appendChild(li);
         });
 
-        tocContainer.style.display = 'block';
+        tocContainer.hidden = false;
+        const shortcut = document.getElementById('show-contents');
+        shortcut.hidden = false;
+        shortcut.addEventListener('click', function() {
+            disclosure.open = true;
+            disclosure.querySelector('summary').focus({ preventScroll: true });
+            tocContainer.scrollIntoView({ block: 'start' });
+        });
+
+        // A phone's collapsed reading view should still print the full contents.
+        let wasOpen;
+        window.addEventListener('beforeprint', function() {
+            wasOpen = disclosure.open;
+            disclosure.open = true;
+        });
+        window.addEventListener('afterprint', function() {
+            disclosure.open = wasOpen;
+        });
     }
 
     let tocInitialized = false;

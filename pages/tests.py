@@ -1147,7 +1147,10 @@ class PageDetailPrintTemplateTests(TestCase):
         self.assertContains(response, '@media (max-width: 768px)')
         self.assertContains(response, 'max-width: none;')
         self.assertContains(response, 'font-size: 18px;')
-        self.assertContains(response, 'padding-right: 8px;')
+        self.assertContains(response, 'padding-inline: clamp(14px, 4vw, 24px);')
+        self.assertContains(response, '<summary>On this page</summary>')
+        self.assertContains(response, 'id="show-contents"')
+        self.assertContains(response, 'aria-controls="post-toc"')
 
     def test_header_lists_topics_before_recent(self):
         page = Page.objects.create(title="Header Page", content_md="Body", status="published")
