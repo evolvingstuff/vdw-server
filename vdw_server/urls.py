@@ -49,8 +49,10 @@ urlpatterns = [
     re_path(r'^google(?P<token>[A-Za-z0-9]+)\.html$', google_site_verification, name='google_site_verification'),
     path('pages/', page_list, name='page_list'),
     path('pages/recent/', recent_page_list, name='recent_page_list'),
+    path('pages/recent', RedirectView.as_view(pattern_name='recent_page_list', permanent=True, query_string=True)),
     path('pages/<slug:slug>/preview/', page_preview, name='page_preview'),
     path('pages/<slug:slug>/', page_detail, name='page_detail'),
+    path('pages/<slug:slug>', page_detail),
     path('pages/<path:raw_slug>/', page_detail_fallback, name='page_detail_fallback'),
     # Legacy URLs for backwards compatibility
     path('posts/', RedirectView.as_view(pattern_name='page_list', permanent=True)),

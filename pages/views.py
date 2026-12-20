@@ -3,7 +3,8 @@ import re
 import json
 from datetime import datetime
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import JsonResponse
+from django.http import Http404, HttpResponsePermanentRedirect, JsonResponse
+from django.urls import reverse
 from django.contrib.admin.views.decorators import staff_member_required
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -11,6 +12,8 @@ from django.conf import settings
 from django.core.files.storage import default_storage
 from django.utils.text import slugify
 from .models import Page
+from .alias_cache import lookup_path
+from .legacy_links import destinations, repair_legacy_links
 from .recent_cache import get_recent_pages
 from tags.services import topic_counts_if_ready
 from helper_functions.pagination import paginate_or_404
@@ -26,7 +29,7 @@ from helper_functions.markdown import (
 
 
 def page_list(request):
-    pages_list = Page.objects.filter(status='published').order_by('-created_date')
+    pages_list = Page.objects.filter(status='published').only('title', 'slug').order_by('-created_date', '-id')
 
     # Add pagination - 20 pages per page
     pages = paginate_or_404(pages_list, 20, request.GET.get('page'))
@@ -40,7 +43,30 @@ def recent_page_list(request):
 
 
 def page_detail(request, slug):
-    page = get_object_or_404(Page, slug=slug, status='published')
+    # Only read the columns the article template and metadata actually use.
+    published = Page.objects.filter(status='published').only(
+        'slug', 'status', 'title', 'content_html', 'content_md', 'meta_description',
+        'public_modified_date', 'created_date',
+    )
+    page = published.filter(slug=slug).first()
+    if request.method in ('GET', 'HEAD'):
+        target = None
+        if page is None:
+            target = destinations([slug]).get(slug)
+            # The legacy middleware skips /pages/. Check explicit aliases only
+            # after a miss, never ahead of an existing public article.
+            if not target:
+                path = reverse('page_detail', args=[slug])
+                alias = lookup_path(path) or lookup_path(path.rstrip('/'))
+                if alias and alias != slug and published.filter(slug=alias).exists():
+                    target = reverse('page_detail', args=[alias])
+        elif not request.path.endswith('/'):
+            target = reverse('page_detail', args=[slug])
+        if target:
+            query = request.GET.urlencode()
+            return HttpResponsePermanentRedirect(target + ('?' + query if query else ''))
+    if page is None or not request.path.endswith('/'):
+        raise Http404("Page not found")
 
     # Add icons to the HTML content before displaying
     page.content_html = prepare_content_html(page.content_html)
@@ -72,7 +98,7 @@ def prepare_content_html(html):
     # demote_headings also fixes HTML stored before headings were demoted at save time.
     html = fix_doi_link_periods(demote_headings(add_file_icons_to_html(html)))
     html = remove_empty_table_headers(balance_divs(unwrap_legacy_code_blocks(html)))
-    return add_lazy_loading(linkify_bare_doi_urls(html))
+    return repair_legacy_links(add_lazy_loading(linkify_bare_doi_urls(html)))
 
 
 def add_file_icons_to_html(html):

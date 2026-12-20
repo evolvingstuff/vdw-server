@@ -1,0 +1,5 @@
+{% load seo_tags %}
+{% with description=page|meta_description %}
+    {% if description %}<meta name="description" content="{{ description }}">{% endif %}
+    {% structured_data page canonical_url description %}
+{% endwith %}

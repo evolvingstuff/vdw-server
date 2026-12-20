@@ -1,9 +1,14 @@
 {% extends 'pages/base.html' %}
-{% load seo_tags humanize %}
+{% load humanize %}
 
 {% block title %}{{ page.title }}{% endblock %}
 
-{% block meta_description %}{% with description=page|meta_description %}{% if description %}<meta name="description" content="{{ description }}">{% endif %}{% endwith %}{% endblock %}
+{% block meta_description %}
+    {% if not is_preview %}{% include 'components/page_metadata.html' %}{% endif %}
+{% endblock %}
+
+{% block canonical %}{% if not is_preview %}{{ block.super }}{% endif %}{% endblock %}
+{% block robots %}{% if is_preview %}<meta name="robots" content="noindex, nofollow">{% endif %}{% endblock %}
 
 {% block contents_shortcut %}
     <button id="show-contents" type="button" aria-controls="post-toc" hidden>Contents</button>

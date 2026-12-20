@@ -122,13 +122,17 @@ def _is_very_close(query: str, title: str, runner_up: Optional[str]) -> bool:
 
 
 def _exact_page_url(query_slug: str) -> str:
+    from pages.legacy_links import destinations
     from pages.models import Page
     from site_pages.models import SitePage
 
     if Page.objects.filter(status='published', slug=query_slug).exists():
         return reverse('page_detail', args=[query_slug])
     site_page = SitePage.objects.filter(is_published=True, slug=query_slug).first()
-    return site_page.get_absolute_url() if site_page else ''
+    if site_page:
+        return site_page.get_absolute_url()
+    # Also recover bookmarks such as /tiki-index.php?page=New+pages.
+    return destinations([query_slug]).get(query_slug, '')
 
 
 def _search_titles(phrase: str) -> List[NotFoundSuggestion]:

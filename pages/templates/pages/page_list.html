@@ -1,6 +1,6 @@
 {% extends 'pages/base.html' %}
 
-{% block title %}All Pages - VitaminDWiki{% endblock %}
+{% block title %}All Pages{% if pages.number > 1 %} – Page {{ pages.number }}{% endif %} - VitaminDWiki{% endblock %}
 
 {% block extra_css %}
 .compact-list { font-size: 12pt; list-style: none; padding-left: 0; }

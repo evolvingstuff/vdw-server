@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,7 +17,9 @@ from helper_functions.markdown import (
     render_markdown,
 )
 from helper_functions.seo import generate_meta_description, meta_description_for
+from pages.legacy_links import RENAMES, repair_legacy_links
 from pages.models import Page
+from site_pages.models import SitePage
 
 
 class MetaDescriptionTests(SimpleTestCase):
@@ -59,6 +63,16 @@ class MetaDescriptionTests(SimpleTestCase):
         content = "#### A heading\n\n* list item\n\n<img src='x.png' alt='image'>"
         self.assertEqual(generate_meta_description(content), "")
 
+    def test_preserves_comparisons_and_ignores_comments_and_list_items(self):
+        line = "The study compared groups with levels < 10 and > 20 and recorded the outcomes over three years."
+        source = f"<!-- Hidden notes.\n\nHidden {line}\n\n-->\n\n1. Listed {line}\n\n{line}"
+        self.assertEqual(generate_meta_description(source), line)
+
+    def test_prefers_findings_to_background(self):
+        background = "Background: Researchers have discussed the same question for many years without finding a clear answer."
+        finding = "The authors found that the result was similar in both groups after adjusting for baseline differences."
+        self.assertEqual(generate_meta_description(background + "\n\nResults: " + finding), finding)
+
     def test_explicit_meta_description_wins(self):
         page = Page(title="T", content_md="Some long prose paragraph " * 10, meta_description="Explicit.")
         self.assertEqual(meta_description_for(page), "Explicit.")
@@ -84,6 +98,90 @@ class SeoHeadTagTests(TestCase):
             response, f'<link rel="canonical" href="{settings.SITE_BASE_URL}/pages/{self.page.slug}/">'
         )
         self.assertContains(response, '<meta name="description" content="Vitamin D helps the body absorb')
+
+    def _schema(self, response):
+        scripts = re.findall(r'<script type="application/ld\+json">(.*?)</script>', response.content.decode(), re.S)
+        self.assertEqual(len(scripts), 1)
+        return json.loads(scripts[0])
+
+    def test_article_metadata_uses_safe_json_and_canonical_url(self):
+        title = 'Test "</script><script>extra()</script>" & study'
+        Page.objects.filter(pk=self.page.pk).update(title=title, meta_description="Curator's description.")
+        path = f'/pages/{self.page.slug}/'
+        response = self.client.get(path + '?page=2&utm_source=mail')
+        schema = self._schema(response)
+        self.assertEqual(schema['@type'], 'Article')
+        self.assertEqual(schema['headline'], title)
+        self.assertEqual(schema['mainEntityOfPage'], settings.SITE_BASE_URL + path)
+        self.assertEqual(schema['dateModified'], self.page.public_modified_date.isoformat())
+        self.assertEqual(schema['datePublished'], self.page.created_date.isoformat())
+        self.assertEqual(schema['description'], "Curator's description.")
+        self.assertNotIn('author', schema)
+        self.assertNotContains(response, '<script>extra()')
+        self.assertContains(response, f'rel="canonical" href="{settings.SITE_BASE_URL}{path}"')
+
+    def test_homepage_placeholder_and_editor_override(self):
+        home = SitePage.objects.create(title='Home', page_type='homepage', content_md='Welcome',
+                                       meta_description='Welcome to VitaminDWiki')
+        schema = self._schema(self.client.get('/?page=3'))
+        self.assertEqual(schema['@type'], 'WebSite')
+        self.assertEqual(schema['url'], settings.SITE_BASE_URL + '/')
+        self.assertIn('browse studies by topic', schema['description'])
+        SitePage.objects.filter(pk=home.pk).update(meta_description='Our new introduction.')
+        self.assertEqual(self._schema(self.client.get('/'))['description'], 'Our new introduction.')
+
+    def test_preview_is_not_advertised(self):
+        from django.template.loader import render_to_string
+        html = render_to_string('pages/page_detail.html', {
+            'page': self.page, 'is_preview': True, 'canonical_url': 'https://example.org/preview/',
+        })
+        self.assertIn('noindex, nofollow', html)
+        self.assertNotIn('application/ld+json', html)
+        self.assertNotIn('rel="canonical"', html)
+
+    def test_shared_scripts_are_cacheable_and_content_cleanup_only_loads_for_articles(self):
+        response = self.client.get(f'/pages/{self.page.slug}/')
+        for name in ('global_search', 'article_content', 'legacy_box_rendering'):
+            self.assertContains(response, f'<script defer src="/static/pages/js/{name}.js?v=')
+        self.assertNotContains(self.client.get('/pages/'), 'article_content.js')
+
+    def test_search_terms_are_recovered_from_specific_labels(self):
+        markup = 'Holick <a href="/pages/tiki-listpagesphp/">in the title</a>'
+        self.assertEqual(repair_legacy_links(markup), 'Holick <a href="/search/?q=Holick">in the title</a>')
+        self.assertNotIn('Holick', repair_legacy_links(markup.replace('Holick', 'Other')))
+
+    @override_settings(ENABLE_404_SUGGESTIONS=False, DEBUG=False)
+    def test_old_links_and_bookmarks_follow_the_same_mapping(self):
+        old, current = next(iter(RENAMES.items()))
+        page = Page.objects.create(title='Current', slug=current, status='published', content_md='New page')
+        content = f'<a href="/pages/{old}/#part">Keep my wording</a> <a href="/pages/new-pages/">New</a>'
+        with self.assertNumQueries(1):
+            self.assertEqual(repair_legacy_links(content),
+                             f'<a href="/pages/{current}/#part">Keep my wording</a> <a href="/pages/">New</a>')
+        for slash in ('', '/'):
+            self.assertRedirects(self.client.get(f'/pages/{old}{slash}?utm_source=email'),
+                                 f'/pages/{current}/?utm_source=email', status_code=301)
+        Page.objects.filter(pk=page.pk).update(status='draft')
+        self.assertEqual(repair_legacy_links(f'<a href="/pages/{old}/">Old</a>'), f'<a href="/pages/{old}/">Old</a>')
+        self.assertEqual(self.client.get(f'/pages/{old}/').status_code, 404)
+
+    def test_live_page_wins_and_unrelated_links_are_untouched(self):
+        Page.objects.create(title='New Pages', slug='new-pages', status='published', content_md='Real content')
+        self.assertContains(self.client.get('/pages/new-pages/'), 'Real content')
+        html = '<a href="/pages/new-pages/">New</a>'
+        self.assertEqual(repair_legacy_links(html), html)
+        untouched = '<a href="https://other.test/pages/new-pages/">External</a><a href="/pages/tiki-download-filephp/">PDF</a>'
+        with self.assertNumQueries(0):
+            self.assertEqual(repair_legacy_links(untouched), untouched)
+
+    def test_slash_and_alias_redirects(self):
+        self.assertRedirects(self.client.get('/pages/recent?utm_source=mail'),
+                             '/pages/recent/?utm_source=mail', status_code=301)
+        path = f'/pages/{self.page.slug}'
+        self.assertRedirects(self.client.get(path + '?utm_source=mail'), path + '/?utm_source=mail', status_code=301)
+        with patch('pages.views.lookup_path', return_value=self.page.slug):
+            self.assertRedirects(self.client.get('/pages/previous-name/'), path + '/', status_code=301)
+        self.assertRedirects(self.client.get('/pages/tiki-indexphp/'), '/', status_code=301)
 
     def _add_pages(self, count):
         for i in range(count):

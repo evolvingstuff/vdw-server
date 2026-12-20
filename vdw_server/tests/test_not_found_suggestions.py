@@ -37,6 +37,9 @@ class NotFoundViewTests(TestCase):
         Page.objects.create(title='Overview Asthma and Vitamin D', status='published', content_md='x')
         self.rf = RequestFactory()
 
+    def test_old_directory_bookmark_resolves_without_fuzzy_search(self):
+        self.assertRedirects(self.client.get('/tiki-index.php?page=New+pages'), '/pages/', status_code=301)
+
     def test_exact_old_address_redirects_permanently(self):
         response = self.client.get('/tiki-index.php?page=Overview+Asthma+and+Vitamin+D')
         self.assertEqual(response.status_code, 301)

@@ -11,9 +11,10 @@ MIN_PARAGRAPH_WORDS = 12
 
 _IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][\w:-]*(?:\s+[^>]*)?/?>")
+_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 _URL_RE = re.compile(r"https?://\S+")
-_MARKDOWN_SYMBOLS_RE = re.compile(r"[*_#>`|]+")
+_MARKDOWN_SYMBOLS_RE = re.compile(r"[*_#`|]+")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 # Paragraphs that are citation boilerplate rather than prose.
@@ -40,6 +41,12 @@ _METHODS_LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 _TIKI_MARKUP_RE = re.compile(r"\{[A-Za-z]+(\([^}]*\))?\}")
+_LEAD_NOISE_RE = re.compile(
+    r"^(?:\d+[.)]\s+|click here\b|see (?:also|below|above)\b|sorry about\b|"
+    r"(?:as of [^,]{0,24}, )?(?:I |my )|you (?:want|need|should|must) |"
+    r"take \d|download\b|(?:pdf|image|chart) (?:is |at )?(?:attached|below|above)\b)",
+    re.I,
+)
 # Leftover Tiki wiki boilerplate and journal notices.
 _BOILERPLATE_RE = re.compile(
     r"SELECT\s+hits|visitor count|tiki|This article belongs to|Special Issue|Creative Commons|"
@@ -74,7 +81,7 @@ def _is_prose(paragraph: str, raw: str) -> bool:
     words = paragraph.split()
     if len(paragraph) < MIN_PARAGRAPH_CHARS or len(words) < MIN_PARAGRAPH_WORDS:
         return False
-    if _CITATION_RE.search(paragraph) or _BOILERPLATE_RE.search(paragraph):
+    if _LEAD_NOISE_RE.match(paragraph) or _CITATION_RE.search(paragraph) or _BOILERPLATE_RE.search(paragraph):
         return False
     if len(_AUTHOR_TOKEN_RE.findall(paragraph)) >= 3:
         return False
@@ -101,27 +108,37 @@ def _truncate(text: str, max_chars: int) -> str:
 
 
 def generate_meta_description(content_md: str) -> str:
-    """First prose paragraph of the page, skipping headings, citations and author lines.
+    """Prefer a labeled summary or findings from the opening abstract over boilerplate.
 
     Returns "" when nothing suitable is found; the template then omits the tag and
     lets the search engine pick its own snippet.
     """
     assert isinstance(content_md, str), f"content_md must be str, got {type(content_md)}"
-    methods_fallback = ""
-    for raw in re.split(r"\n\s*\n", content_md):
+    fallback = methods_fallback = ""
+    # A comment can span multiple paragraphs. Remove it before selecting any prose.
+    content_md = _COMMENT_RE.sub(" ", content_md)
+    for index, raw in enumerate(re.split(r"\n\s*\n", content_md)):
+        if fallback and index >= 12:
+            break  # Don't take a finding from a different study further down a long page.
         paragraph = _plain_text(raw)
-        if not _is_prose(paragraph, raw):
+        label = _SECTION_LABEL_RE.match(paragraph)
+        text = paragraph[label.end():] if label else paragraph
+        if not _is_prose(text, raw):
             continue
         if _METHODS_LABEL_RE.match(paragraph):
-            methods_fallback = methods_fallback or paragraph
+            methods_fallback = methods_fallback or text
             continue
-        return _truncate(_SECTION_LABEL_RE.sub("", paragraph), META_DESCRIPTION_MAX_CHARS)
-    return _truncate(_SECTION_LABEL_RE.sub("", methods_fallback), META_DESCRIPTION_MAX_CHARS)
+        if label and label[1].lower() in ('results', 'result', 'findings', 'summary', 'conclusion', 'conclusions'):
+            return _truncate(text, META_DESCRIPTION_MAX_CHARS)
+        fallback = fallback or text
+    return _truncate(fallback or methods_fallback, META_DESCRIPTION_MAX_CHARS)
 
 
 def meta_description_for(page) -> str:
     """Explicit meta_description if set, otherwise generated from the page content."""
     explicit = (getattr(page, "meta_description", "") or "").strip()
+    if getattr(page, 'page_type', None) == 'homepage' and explicit in ('', 'Welcome to VitaminDWiki'):
+        return "Search VitaminDWiki’s collection of vitamin D research, browse studies by topic and explore recently updated pages."
     if explicit:
         return _truncate(_WHITESPACE_RE.sub(" ", explicit), META_DESCRIPTION_MAX_CHARS)
     return generate_meta_description(page.content_md or "")

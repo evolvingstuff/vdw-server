@@ -1,8 +1,11 @@
+import os
 from pathlib import Path
 
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse, HttpResponsePermanentRedirect, HttpResponseRedirect
 from django.shortcuts import render
+from django.utils.cache import get_conditional_response
+from django.utils.http import http_date
 from vdw_server.not_found_suggestions import get_not_found_requested_phrase, resolve_not_found
 
 
@@ -58,10 +61,22 @@ def sitemap_xml(request):
     """Serve the most recently generated sitemap file."""
     sitemap_path = Path(getattr(settings, 'SITEMAP_FILE_PATH', settings.BASE_DIR / 'sitemap.xml'))
 
-    if not sitemap_path.exists():
-        raise Http404("Sitemap has not been generated yet.")
+    try:
+        sitemap = sitemap_path.open('rb')
+    except FileNotFoundError as exc:
+        raise Http404("Sitemap has not been generated yet.") from exc
 
-    response = FileResponse(sitemap_path.open('rb'), content_type='application/xml')
+    # Stat the open file so a concurrent atomic refresh cannot mix two generations.
+    stat = os.fstat(sitemap.fileno())
+    etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
+    conditional = get_conditional_response(request, etag=etag, last_modified=int(stat.st_mtime))
+    if conditional is not None:
+        sitemap.close()
+        response = conditional
+    else:
+        response = FileResponse(sitemap, content_type='application/xml')
+    response['ETag'] = etag
+    response['Last-Modified'] = http_date(stat.st_mtime)
     response['Content-Disposition'] = 'inline; filename="sitemap.xml"'
     return response
 

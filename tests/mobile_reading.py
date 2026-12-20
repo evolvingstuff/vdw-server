@@ -64,6 +64,9 @@ def run(browser):
     page = offline_page(browser)
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.route(ORIGIN + '/search/api/**', lambda route: route.fulfill(
+        json={'hits': [{'title': 'Test search hit', 'slug': 'test-hit'}], 'totalHits': 1},
+    ))
     page.route(ORIGIN + '/article', lambda route: route.fulfill(content_type='text/html', body=article(BODY)))
     page.route(ORIGIN + '/short', lambda route: route.fulfill(content_type='text/html', body=article('<p>No headings</p>', chat=False)))
     for width in (320, 390, 768, 1024, 1280):
@@ -96,6 +99,9 @@ def run(browser):
         if width <= 860:
             page.focus('#global-search-input')
             assert not page.locator('#ai-chat-toggle').is_visible()
+            page.fill('#global-search-input', 'test')
+            page.get_by_text('Test search hit', exact=True).wait_for()
+            page.keyboard.press('Escape')
             page.locator('#global-search-input').blur()
             page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
             assert details.evaluate('e => e.open')

@@ -1,1 +1,9 @@
 {% extends 'base.html' %}
+{% load static_version %}
+
+{% block content_scripts %}
+    {% if page %}
+        <script defer src="{% versioned_static 'pages/js/legacy_box_rendering.js' %}"></script>
+        <script defer src="{% versioned_static 'pages/js/article_content.js' %}"></script>
+    {% endif %}
+{% endblock %}

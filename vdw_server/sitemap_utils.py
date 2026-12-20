@@ -41,9 +41,13 @@ def _normalize_base_url(base_url: str) -> str:
 
 
 def _collect_entries(base_url: str) -> List[UrlEntry]:
-    entries: List[UrlEntry] = []
+    # These navigable directories have no reliable single modification date.
+    entries = [
+        (_absolute_url(base_url, reverse(view)), None)
+        for view in ('tag_list', 'page_list', 'recent_page_list')
+    ]
 
-    site_pages = SitePage.objects.filter(is_published=True).order_by('slug')
+    site_pages = SitePage.objects.filter(is_published=True).only('slug', 'page_type', 'public_modified_date')
     for site_page in site_pages:
         path = site_page.get_absolute_url()
         entries.append((
@@ -60,6 +64,8 @@ def _collect_entries(base_url: str) -> List[UrlEntry]:
     page_url = reverse('page_detail', args=['SLUG'])
     modified_by_id = {}
     for page_id, slug, modified in published:
+        if not slug or slug == 'recent':  # reserved for the directory above
+            continue
         modified_by_id[page_id] = modified
         entries.append((
             _absolute_url(base_url, page_url.replace('SLUG', slug)),
@@ -73,7 +79,9 @@ def _collect_entries(base_url: str) -> List[UrlEntry]:
         if modified is not None and (tag_id not in tag_last_update or modified > tag_last_update[tag_id]):
             tag_last_update[tag_id] = modified
     tag_url = reverse('tag_pages', args=['SLUG'])
-    for tag_id, slug in Tag.objects.filter(id__in=tag_last_update).values_list('id', 'slug'):
+    # Keep the editorial review list available to editors without advertising it here.
+    topics = Tag.objects.filter(id__in=tag_last_update).exclude(slug__in=['', 'z-delete-page'])
+    for tag_id, slug in topics.values_list('id', 'slug'):
         entries.append((
             _absolute_url(base_url, tag_url.replace('SLUG', slug)),
             _format_lastmod(tag_last_update[tag_id]),

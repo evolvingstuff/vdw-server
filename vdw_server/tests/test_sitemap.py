@@ -75,6 +75,8 @@ class SitemapGenerationTests(TestCase):
 
         self.assertIn('<loc>https://example.com/</loc>', xml_payload)
         self.assertIn('<loc>https://example.com/pages/public-page/</loc>', xml_payload)
+        for directory in ('pages/', 'tags/', 'pages/recent/'):
+            self.assertEqual(xml_payload.count(f'<loc>https://example.com/{directory}</loc>'), 1)
         self.assertNotIn('draft-page', xml_payload)
         self.assertNotIn('hidden', xml_payload)
         self.assertIn('2024-01-02T03:04:05+00:00', xml_payload)
@@ -86,7 +88,8 @@ class SitemapGenerationTests(TestCase):
         Tag.objects.create(name='Unused', slug='unused')
         published = Page.objects.create(title='P', slug='p', content_md='c', status='published')
         draft = Page.objects.create(title='D', slug='d', content_md='c', status='draft')
-        published.tags.add(used)
+        editorial = Tag.objects.create(name='Z - Delete page?', slug='z-delete-page')
+        published.tags.add(used, editorial)
         draft.tags.add(draft_only)
         timestamp = timezone.make_aware(datetime(2024, 5, 6, 7, 8, 9), datetime_timezone.utc)
         Page.objects.filter(pk=published.pk).update(public_modified_date=timestamp)
@@ -99,6 +102,7 @@ class SitemapGenerationTests(TestCase):
                       xml_payload)
         self.assertNotIn('/tags/draft-topic/', xml_payload)
         self.assertNotIn('/tags/unused/', xml_payload)
+        self.assertNotIn('/tags/z-delete-page/', xml_payload)
 
     def test_sitemap_view_serves_generated_file(self):
         xml_contents = '<?xml version="1.0" encoding="utf-8"?><urlset></urlset>'
@@ -111,6 +115,19 @@ class SitemapGenerationTests(TestCase):
         self.assertEqual(response['Content-Type'], 'application/xml')
         body = b''.join(response.streaming_content).decode('utf-8')
         self.assertEqual(body, xml_contents)
+
+    def test_unchanged_sitemap_avoids_another_download(self):
+        with override_settings(SITEMAP_FILE_PATH=self.sitemap_path):
+            self.sitemap_path.write_text('<urlset/>')
+            first = self.client.get('/sitemap.xml')
+            etag = first['ETag']
+            first.close()
+            self.assertEqual(self.client.get('/sitemap.xml', HTTP_IF_NONE_MATCH=etag).status_code, 304)
+            self.sitemap_path.write_text('<urlset><url/></urlset>')
+            changed = self.client.get('/sitemap.xml', HTTP_IF_NONE_MATCH=etag)
+            self.assertEqual(changed.status_code, 200)
+            self.assertNotEqual(changed['ETag'], etag)
+            changed.close()
 
     def test_missing_sitemap_returns_404(self):
         with override_settings(SITEMAP_FILE_PATH=self.sitemap_path):
