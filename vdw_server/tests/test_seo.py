@@ -130,6 +130,34 @@ class SeoHeadTagTests(TestCase):
         SitePage.objects.filter(pk=home.pk).update(meta_description='Our new introduction.')
         self.assertEqual(self._schema(self.client.get('/'))['description'], 'Our new introduction.')
 
+    def test_share_metadata_and_print_use_public_url_and_escaped_text(self):
+        Page.objects.filter(pk=self.page.pk).update(
+            title='What is "A" & B?', meta_description='Study groups <5 & >10',
+        )
+        path = f'/pages/{self.page.slug}/'
+        response = self.client.get(path + '?utm_source=personal')
+        public = settings.SITE_BASE_URL + path
+        self.assertContains(response, '<meta property="og:type" content="article">')
+        self.assertContains(response, f'<meta property="og:url" content="{public}">')
+        self.assertContains(response, f'data-url="{public}"')
+        self.assertContains(response, f'URL: {public}')
+        self.assertNotContains(response, 'utm_source=personal')
+        self.assertContains(response, '<meta name="twitter:card" content="summary_large_image">')
+        for attr, prefix in [('property', 'og'), ('name', 'twitter')]:
+            self.assertContains(response, f'{attr}="{prefix}:title" content="What is &quot;A&quot; &amp; B?"')
+            self.assertContains(response, f'{attr}="{prefix}:description" content="Study groups &lt;5 &amp; &gt;10"')
+            self.assertContains(response, f'{attr}="{prefix}:image" content="{settings.SITE_BASE_URL}/static/pages/images/social-preview.png"')
+
+    def test_social_preview_on_homepage_and_site_pages(self):
+        SitePage.objects.create(title='Home', page_type='homepage', content_md='Welcome')
+        SitePage.objects.create(title='About', page_type='custom', content_md='Short page')
+        for path, title in [('/', settings.HOMEPAGE_TITLE), ('/about/', 'About')]:
+            response = self.client.get(path)
+            self.assertContains(response, '<meta property="og:type" content="website">')
+            self.assertContains(response, f'<meta property="og:title" content="{title}">')
+            self.assertNotContains(response, 'data-cite')
+        self.assertNotContains(response, 'og:description')
+
     def test_preview_is_not_advertised(self):
         from django.template.loader import render_to_string
         html = render_to_string('pages/page_detail.html', {
@@ -138,6 +166,11 @@ class SeoHeadTagTests(TestCase):
         self.assertIn('noindex, nofollow', html)
         self.assertNotIn('application/ld+json', html)
         self.assertNotIn('rel="canonical"', html)
+        self.assertNotIn('property="og:', html)
+        self.assertNotIn('twitter:card', html)
+        self.assertNotIn('article_actions.js', html)
+        self.assertNotIn('data-share', html)
+        self.assertNotIn('https://example.org/preview/', html)
 
     def test_shared_scripts_are_cacheable_and_content_cleanup_only_loads_for_articles(self):
         response = self.client.get(f'/pages/{self.page.slug}/')

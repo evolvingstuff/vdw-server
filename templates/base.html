@@ -516,18 +516,30 @@
             }
 
             .global-search-bar,
-            .scroll-controls,
+            .reading-tools,
             .page-return-nav,
             .visited-links-note {
                 display: none !important;
             }
 
             .post-toc {
-                break-inside: avoid-page;
-                page-break-inside: avoid;
+                margin: 0 0 1em;
+                font-size: 10pt;
+                border: 0;
+            }
+
+            .post-toc summary, .post-toc ul {
+                padding: 0;
+            }
+
+            .post-toc summary {
+                list-style: none;
+                break-after: avoid-page;
             }
 
             .post-toc a {
+                padding: 2pt 0;
+                border: 0;
                 color: #000 !important;
                 text-decoration: none !important;
             }
@@ -561,8 +573,63 @@
             }
 
             .post-footer {
-                break-inside: avoid-page;
-                page-break-inside: avoid;
+                margin-top: 1em;
+                border: 0;
+                padding: 0;
+            }
+
+            .post-footer .tags {
+                display: none;
+            }
+
+            article, .markdown-content {
+                overflow-wrap: anywhere;
+                orphans: 3;
+                widows: 3;
+            }
+
+            .markdown-content {
+                color: #000;
+                line-height: 1.4;
+            }
+
+            .markdown-content a, .markdown-content a:visited {
+                color: #143e61 !important;
+                text-decoration: underline;
+            }
+
+            .markdown-content ul > li::before { content: none !important; }
+
+            /* Paper has no horizontal scroll. Let long tables split between rows. */
+            .markdown-content table {
+                display: table;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                overflow: visible;
+                font-size: 9pt;
+                line-height: 1.25;
+            }
+
+            .markdown-content :is(th, td) {
+                padding: 3pt;
+                min-width: 0 !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                border-color: #999;
+            }
+
+            .markdown-content pre {
+                white-space: pre-wrap;
+                overflow: visible;
+                overflow-wrap: anywhere;
+            }
+
+            .markdown-content img {
+                max-width: 100% !important;
+                max-height: 8in !important;
+                height: auto !important;
+                object-fit: contain;
             }
 
             h1,
@@ -575,10 +642,8 @@
                 page-break-after: avoid;
             }
 
+            .post-toc li,
             img,
-            table,
-            pre,
-            blockquote,
             tr {
                 break-inside: avoid;
                 page-break-inside: avoid;

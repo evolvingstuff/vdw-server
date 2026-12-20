@@ -6,6 +6,7 @@ Set CHROMIUM_EXECUTABLE to use a particular installed Chromium build.
 """
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -36,7 +37,12 @@ BODY = """
 
 def article(body, title="Vitamin D research and studies", chat=True):
     return render_to_string('pages/page_detail.html', {
-        'page': SimpleNamespace(title=title, content_html=prepare_content_html(body), content_md=''),
+        'page': SimpleNamespace(
+            title=title, content_html=prepare_content_html(body), content_md='', status='published',
+            created_date=datetime(2020, 9, 20, 16, tzinfo=timezone.utc),
+            public_modified_date=datetime(2024, 6, 1, 16, tzinfo=timezone.utc),
+        ),
+        'canonical_url': ORIGIN + '/article',
         'ai_chat_origin': 'https://chat.test' if chat else '',
     })
 
@@ -60,6 +66,63 @@ def offline_page(browser):
     return page
 
 
+def check_article_actions(page):
+    url = ORIGIN + '/article'
+    page.goto(url + '#saved-link')
+    page.evaluate("""() => {
+        window.scrollTo(0, 0);
+        Object.defineProperty(navigator, 'clipboard', {value: {
+            writeText: async value => { window.copied = value; }
+        }});
+        navigator.share = async data => { window.shared = data; };
+        window.print = () => { window.printRequested = true; };
+    }""")
+    page.click('[data-share]')
+    assert page.evaluate('shared') == {'title': 'Vitamin D research and studies', 'url': url}
+    page.click('[data-cite]')
+    citation = page.evaluate('copied')
+    assert citation.startswith('“Vitamin D research and studies” VitaminDWiki. Created September 20, 2020. '
+                               'Updated June 1, 2024. Accessed ')
+    assert citation.endswith('. ' + url)
+    page.click('[data-print]')
+    assert page.evaluate('printRequested')
+
+    dialog = page.locator('dialog.article-share')
+    page.evaluate("() => { navigator.share = async () => { throw new DOMException('Cancelled', 'AbortError'); }; }")
+    page.click('[data-share]')
+    assert not dialog.is_visible()
+    page.evaluate('navigator.share = undefined')
+    page.locator('[data-share]').press('Enter')
+    assert dialog.locator('textarea').input_value() == url
+    assert dialog.locator('a').get_attribute('href').endswith('&body=https%3A%2F%2Fwiki.test%2Farticle')
+    dialog.locator('[data-copy-link]').click()
+    assert page.evaluate('copied') == url
+    page.keyboard.press('Escape')
+    assert page.locator('[data-share]').evaluate('e => document.activeElement === e')
+    page.evaluate("() => { navigator.clipboard.writeText = async () => { throw new Error('blocked'); }; }")
+    page.click('[data-cite]')
+    assert dialog.locator('textarea').input_value() == citation
+    assert dialog.locator('textarea').evaluate('e => e.selectionEnd - e.selectionStart === e.value.length')
+    assert not dialog.locator('a').is_visible()
+    dialog.locator('button[type=submit]').click()
+    page.click('[data-share]')
+    dialog.locator('[data-copy-link]').click()
+    assert dialog.locator('textarea').input_value() == url
+    assert dialog.locator('[role=status]').inner_text() == 'Select and copy the text above.'
+    page.keyboard.press('Escape')
+
+    page.emulate_media(media='print')
+    assert not page.locator('.article-actions').is_visible()
+    assert not page.locator('.reading-tools').is_visible()
+    assert page.locator('.print-page-url').inner_text().endswith(url)
+    assert page.locator('table').evaluate('e => e.scrollWidth <= e.parentElement.clientWidth + 1')
+    assert page.locator('article img').evaluate("""e =>
+        e.getBoundingClientRect().right <= e.closest('.markdown-content').getBoundingClientRect().right
+    """)
+    page.emulate_media(media='screen')
+    print('Sharing, clipboard fallback and print passed')
+
+
 def run(browser):
     page = offline_page(browser)
     errors = []
@@ -75,6 +138,10 @@ def run(browser):
         details = page.locator('#post-toc details')
         assert details.evaluate('e => e.open') == (width > 860)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        buttons = page.locator('.article-actions button').all()
+        assert len(buttons) == 3
+        assert len({button.bounding_box()['y'] for button in buttons}) == 1
+        assert all(button.bounding_box()['height'] >= 44 for button in buttons)
         assert page.locator('table').evaluate('e => e.scrollWidth > e.clientWidth')
         if width <= 768:
             assert page.locator('article img').evaluate('e => Math.abs(e.width / e.height - 2) < 0.03')
@@ -128,6 +195,8 @@ def run(browser):
     assert page.locator('#ai-chat-panel').bounding_box()['height'] == 568
     page.frame_locator('#ai-chat-panel iframe').locator('button').click()
     page.locator('#ai-chat-toggle').wait_for()
+    page.set_viewport_size({'width': 768, 'height': 844})
+    check_article_actions(page)
     assert not errors, errors
 
 

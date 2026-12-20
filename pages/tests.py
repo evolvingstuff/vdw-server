@@ -2,6 +2,7 @@ from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.admin import helpers
 from django.contrib.admin.sites import AdminSite
 from django.contrib.messages.storage.fallback import FallbackStorage
@@ -1123,7 +1124,7 @@ class PageDetailPrintTemplateTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'class="print-page-metadata"')
-        self.assertContains(response, f'URL: http://testserver/pages/{page.slug}/')
+        self.assertContains(response, f'URL: {settings.SITE_BASE_URL}/pages/{page.slug}/')
         self.assertContains(response, 'data-print-generated-at')
         self.assertContains(response, '@page')
         self.assertContains(response, '.post-toc {')

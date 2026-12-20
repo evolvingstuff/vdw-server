@@ -1,4 +1,5 @@
 <div class="print-page-metadata">
-    <div class="print-page-url">URL: {{ request.build_absolute_uri }}</div>
+    {% if is_preview %}<strong>VitaminDWiki · Staff preview</strong>
+    {% else %}<div class="print-page-url">VitaminDWiki · URL: {{ canonical_url }}</div>{% endif %}
     <div class="print-page-generated-at" data-print-generated-at>Printed {% now "F j, Y" %}</div>
 </div>

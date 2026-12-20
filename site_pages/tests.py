@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib.admin.sites import AdminSite
 from django.urls import reverse
 from django.test import RequestFactory, TestCase
@@ -88,7 +89,7 @@ class SitePageDetailPrintTemplateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'class="print-page-metadata"')
         self.assertContains(response, 'class="post-footer print-only-footer"')
-        self.assertContains(response, f'URL: http://testserver/{page.slug}/')
+        self.assertContains(response, f'URL: {settings.SITE_BASE_URL}/{page.slug}/')
 
 
 class AiConnectorHelpPageTests(TestCase):

@@ -1,0 +1,31 @@
+<div class="article-actions" hidden role="group" aria-label="Article tools"
+     data-url="{{ canonical_url }}" data-title="{{ page.title }}"
+     data-created="{{ page.created_date|date:'F j, Y' }}"
+     data-updated="{{ page.public_modified_date|date:'F j, Y' }}">
+    <button type="button" data-share>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M6 11H4v10h16V11h-2"/></svg>
+        Share
+    </button>
+    <button type="button" data-cite title="Copy a citation for this VitaminDWiki page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></svg>
+        Copy citation
+    </button>
+    <button type="button" data-print>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></svg>
+        Print
+    </button>
+    <span role="status"></span>
+</div>
+<dialog class="article-share" aria-labelledby="article-share-heading">
+    <form method="dialog">
+        <h2 id="article-share-heading">Share this page</h2>
+        <button type="submit" aria-label="Close">×</button>
+    </form>
+    <label for="article-share-text">Page link</label>
+    <textarea id="article-share-text" rows="3" readonly></textarea>
+    <div>
+        <button type="button" data-copy-link>Copy link</button>
+        <a>Email link</a>
+    </div>
+    <p role="status"></p>
+</dialog>

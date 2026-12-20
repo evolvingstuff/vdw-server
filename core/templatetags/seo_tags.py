@@ -1,7 +1,9 @@
 import json
+from urllib.parse import urljoin
 
 from django import template
 from django.conf import settings
+from django.templatetags.static import static
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -13,6 +15,11 @@ register = template.Library()
 @register.filter
 def meta_description(page) -> str:
     return meta_description_for(page)
+
+
+@register.simple_tag
+def social_preview_url():
+    return urljoin(settings.SITE_BASE_URL, static('pages/images/social-preview.png'))
 
 
 @register.simple_tag

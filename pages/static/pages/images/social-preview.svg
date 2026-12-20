@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>VitaminDWiki — Vitamin D research archive</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#edf7ff"/><stop offset=".57" stop-color="#fff"/><stop offset="1" stop-color="#fff4ce"/>
+    </linearGradient>
+    <path id="ray" d="M-12 -79L0 -110 12 -79Z" fill="#f6a309"/>
+    <g id="quarter">
+      <use xlink:href="#ray"/><use xlink:href="#ray" transform="rotate(30)"/><use xlink:href="#ray" transform="rotate(60)"/>
+    </g>
+    <g id="page">
+      <path fill="#123965" d="M0 464 Q346 416 600 586V630H0Z"/>
+      <path fill="#2681c6" d="M0 442 Q332 396 600 584 Q354 459 0 538Z"/>
+      <path fill="#99d8f7" d="M0 421 Q325 383 600 584 Q324 423 0 485Z"/>
+      <path fill="white" stroke="#479ed3" stroke-width="4" d="M-4 401Q354 378 600 584Q339 407 -4 453Z"/>
+      <path fill="none" stroke="#5593c8" stroke-width="3" d="M0 569Q342 489 600 587"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1200V630H0Z"/>
+  <g transform="translate(693 232)">
+    <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/>
+    <use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+    <circle r="74" fill="#ffcd1b"/>
+  </g>
+  <g font-family="Arial,Helvetica,sans-serif" fill="#123d99" font-size="132" font-weight="bold" letter-spacing="-5">
+    <text x="580" y="278" text-anchor="end">Vitamin</text>
+    <text x="693" y="278" text-anchor="middle">D</text>
+    <text x="808" y="278">Wiki</text>
+  </g>
+  <text font-family="Arial,Helvetica,sans-serif" fill="#214c72" font-size="46" text-anchor="middle" x="600" y="402">Vitamin D research archive</text>
+  <use xlink:href="#page"/><use xlink:href="#page" transform="translate(1200) scale(-1 1)"/>
+</svg>

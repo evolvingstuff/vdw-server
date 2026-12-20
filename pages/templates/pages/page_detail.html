@@ -1,5 +1,14 @@
 {% extends 'pages/base.html' %}
 {% load humanize %}
+{% load static_version %}
+
+{% block content_scripts %}
+    {{ block.super }}
+    {% if not is_preview %}
+        <link rel="stylesheet" href="{% versioned_static 'pages/css/article-actions.css' %}">
+        <script defer src="{% versioned_static 'pages/js/article_actions.js' %}"></script>
+    {% endif %}
+{% endblock %}
 
 {% block title %}{{ page.title }}{% endblock %}
 
@@ -17,6 +26,9 @@
 {% block content %}
 	<article>
 	    <h1>{{ page.title }}</h1>
+        {% if not is_preview and canonical_url %}
+            {% include 'components/article_actions.html' %}
+        {% endif %}
 
 	    <nav aria-label="Article contents" hidden id="post-toc" class="post-toc">
 	        <details>
