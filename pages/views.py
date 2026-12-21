@@ -13,12 +13,14 @@ from django.core.files.storage import default_storage
 from django.utils.text import slugify
 from .models import Page
 from .alias_cache import lookup_path
-from .legacy_links import destinations, repair_legacy_links
+from .legacy_links import destinations, repair_legacy_links, repair_padded_links
 from .recent_cache import get_recent_pages
 from tags.services import topic_counts_if_ready
 from helper_functions.pagination import paginate_or_404
 
-from helper_functions.html_cleanup import balance_divs, remove_empty_table_headers, unwrap_legacy_code_blocks
+from helper_functions.html_cleanup import (
+    balance_divs, remove_empty_table_headers, repair_display_macros, unwrap_legacy_code_blocks,
+)
 from helper_functions.markdown import (
     add_lazy_loading,
     demote_headings,
@@ -95,6 +97,7 @@ def tag_links_for(page):
 
 def prepare_content_html(html):
     """Final touches applied to stored HTML when a page is displayed."""
+    html = repair_display_macros(repair_padded_links(html))
     # demote_headings also fixes HTML stored before headings were demoted at save time.
     html = fix_doi_link_periods(demote_headings(add_file_icons_to_html(html)))
     html = remove_empty_table_headers(balance_divs(unwrap_legacy_code_blocks(html)))

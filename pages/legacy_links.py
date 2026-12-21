@@ -79,3 +79,34 @@ def repair_legacy_links(html):
         return match['prefix'] + url if url else match[0]
 
     return _OLD_HREF.sub(replace, html)
+
+
+# Tiki links sometimes retained a space between the markup and the URL.
+# "%20https://..." resolves relative to the article rather than to the source.
+_EXTERNAL_HREF = re.compile(
+    r"""(<a\b[^<>]*?\shref=["'])(?:%20|\xa0)*(https?://[^"'<>\s]+)(?=["'])""", re.I
+)
+_TRAILING_PADDING = re.compile(r'(?:%20)+$')
+_RECORD_URL = re.compile(
+    r'https?://(?:(?:dx\.)?doi\.org/10\.\d{4,9}/.+|'
+    r'(?:www\.ncbi\.nlm\.nih\.gov/pubmed|pubmed\.ncbi\.nlm\.nih\.gov)/\d+|'
+    r'www\.sciencedirect\.com/science/article/(?:abs/)?pii/\w+|'
+    r'clinicaltrials\.gov/(?:ct2/show|study)/NCT\d+)$', re.I
+)
+
+
+def repair_padded_links(html: str) -> str:
+    """Remove import padding on display. Keep spaces inside paths, queries and fragments."""
+    if '%20' not in html and '\xa0' not in html:
+        return html
+
+    def clean(match):
+        prefix, url = match.groups()
+        if url.endswith('%20') and '?' not in url and '#' not in url:
+            target = _TRAILING_PADDING.sub('', url)
+            ends_path = target.lower().endswith(('/', '.html', '.htm', '.pdf', '.php', '.aspx'))
+            if ends_path or _RECORD_URL.fullmatch(target):
+                url = target
+        return prefix + url
+
+    return _EXTERNAL_HREF.sub(clean, html)

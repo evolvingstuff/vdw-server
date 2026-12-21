@@ -76,3 +76,31 @@ def remove_empty_table_headers(html: str) -> str:
     if '<thead>' not in html:
         return html
     return _EMPTY_THEAD_RE.sub('', html)
+
+
+# During import the pipe in a Tiki count command became a column separator.
+# Match only this exact command, including both halves of the split cell. The
+# old category IDs do not correspond to current tags. Never evaluate a command.
+_SPLIT_CATEGORY_COUNT = re.compile(
+    r'__\s*~~#00F:\{SQL\(db="vitamind" delim="</td>\s*<td>" raw="1"\)\}'
+    r'SELECT COUNT\(\*\) FROM <code>tiki_category_objects</code> WHERE '
+    r'<code>categId</code>=\d+\s*\{SQL\}~~\s*__'
+)
+# The archive has two copies of this linked placeholder. Keep the link to
+# the chart itself without guessing which file replaced the original image.
+_LINKED_CHART = re.compile(
+    r'(<a href="/pages/getting-vitamin-d-into-your-blood-and-cells/">)'
+    r'\{img fileId="2696" width ="(?:600|700)"\}(</a>)'
+)
+
+
+def repair_display_macros(html: str) -> str:
+    if 'tiki_category_objects' in html:
+        # A count can be alone in a column or follow an existing topic link.
+        def count(match):
+            return 'Not available' if html.endswith('<td>', 0, match.start()) else ''
+
+        html = _SPLIT_CATEGORY_COUNT.sub(count, html)
+    if '{img fileId="2696"' in html:
+        html = _LINKED_CHART.sub(r'\1View chart and description\2', html)
+    return html
