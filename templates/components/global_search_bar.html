@@ -18,10 +18,13 @@
     </div>
     
     <!-- Center Search -->
-    <div class="search-container">
+    <form class="search-container" role="search" action="{% url 'search_page' %}" method="get">
         <input 
             type="text" 
             id="global-search-input" 
+            name="q" enterkeyhint="search" aria-label="Search VitaminDWiki"
+            role="combobox" aria-autocomplete="list" aria-expanded="false"
+            aria-controls="search-results"
             placeholder="Search pages..." 
             autocomplete="off"
             autocorrect="off"
@@ -38,11 +41,11 @@
             id="search-dropdown"
             data-display-mode="{{ search_results_display_mode }}"
         >
-            <div class="search-loading" id="search-loading" style="display: none;">Searching...</div>
-            <div class="search-results-count" id="search-results-count" style="display: none;"></div>
-            <div class="search-results" id="search-results"></div>
+            <div class="search-loading" role="status" id="search-loading" style="display: none;">Searching...</div>
+            <div class="search-results-count" role="status" id="search-results-count" style="display: none;"></div>
+            <div class="search-results" id="search-results" role="listbox" aria-label="Matching articles"></div>
         </div>
-    </div>
+    </form>
     
     <!-- Right Navigation -->
     <div class="nav-right">
@@ -113,6 +116,7 @@
 
 /* Center Search */
 .search-container {
+    margin: 0;
     position: relative;
     width: 100%;
     justify-self: center;
@@ -214,9 +218,13 @@
     transition: background-color 0.2s;
 }
 
-.search-result-item:hover,
-.search-result-item.highlighted {
+.search-result-item:hover {
     background-color: #f8f9fa;
+}
+
+.search-dropdown .search-result-item.highlighted {
+    background: #e0efff;
+    box-shadow: inset 4px 0 #165a9c;
 }
 
 .search-result-item:last-child {

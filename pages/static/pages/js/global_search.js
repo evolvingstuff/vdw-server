@@ -19,6 +19,7 @@
     let hasMore = false;
     let isFetchingMore = false;
     let searchToken = 0;
+    let pendingRequest;
 
     let restoreTargetOffset = null;
     let restoreTargetScroll = null;
@@ -58,7 +59,7 @@
             results.innerHTML = '';
         }
         resultsCount.style.display = 'none';
-        dropdown.classList.add('show');
+        showDropdown();
     }
 
     function hideLoading() {
@@ -67,13 +68,29 @@
     }
 
     function showNoResults() {
-        results.innerHTML = '<div class="no-results">No results found</div>';
-        setCount(0);
+        resultsCount.textContent = 'No results found';
+        resultsCount.style.display = 'block';
+        showDropdown();
+    }
+
+    function showDropdown() {
         dropdown.classList.add('show');
+        searchInput.setAttribute('aria-expanded', 'true');
     }
 
     function hideDropdown() {
+        // Invalidate immediately, including the debounce window and Back restoration.
+        clearTimeout(searchTimeout);
+        searchToken++;
+        pendingRequest?.abort();
+        restoreTargetOffset = restoreTargetScroll = null;
+        hasMore = isFetchingMore = false;
+        currentOffset = dropdown.scrollTop = 0;
+        hideLoading();
         dropdown.classList.remove('show');
+        searchInput.setAttribute('aria-expanded', 'false');
+        searchInput.removeAttribute('aria-activedescendant');
+        results.replaceChildren();
         currentHighlight = -1;
     }
 
@@ -84,19 +101,27 @@
         return currentOffset < MAX_HITS;
     }
 
+    // Only Meilisearch's emphasis markers are markup. Article text stays literal.
+    function highlightedText(text) {
+        const span = document.createElement('span');
+        span.textContent = text;
+        return span.innerHTML.replaceAll('&lt;em&gt;', '<em>').replaceAll('&lt;/em&gt;', '</em>');
+    }
+
     function renderHits(hits, append = false) {
         if (!Array.isArray(hits) || hits.length === 0) {
             return;
         }
 
-        const html = hits.map(hit => {
+        const html = hits.map((hit, index) => {
             const title = hit._formatted?.title || hit.title || '';
             const snippetSource = hit._formatted?.content || hit.content || '';
             const snippetHtml = isTitleOnlyMode ? '' : `
-    <div class="result-snippet">${snippetSource}</div>`;
+    <div class="result-snippet">${highlightedText(snippetSource)}</div>`;
 
-            return `<div class="search-result-item" data-url="/pages/${hit.slug}/">
-    <div class="result-title">${title}</div>${snippetHtml}
+            return `<div class="search-result-item" role="option" aria-selected="false"
+                id="global-hit-${currentOffset + index}" data-url="/pages/${encodeURIComponent(hit.slug)}/">
+    <div class="result-title">${highlightedText(title)}</div>${snippetHtml}
 </div>`;
         }).join('');
 
@@ -146,8 +171,13 @@
             showLoading(append ? 'Loading more...' : 'Searching...', !append);
         }
 
-        return fetch(`/search/api/?q=${encodeURIComponent(normalizedQuery)}&limit=${limit}&offset=${offset}`)
-            .then(response => response.json())
+        pendingRequest = new AbortController();
+        return fetch(`/search/api/?q=${encodeURIComponent(normalizedQuery)}&limit=${limit}&offset=${offset}`,
+            {signal: pendingRequest.signal})
+            .then(response => {
+                if (!response.ok) throw new Error('Search unavailable');
+                return response.json();
+            })
             .then(data => {
                 if (activeToken !== searchToken) {
                     return;
@@ -158,7 +188,8 @@
                     totalHits = responseTotal;
                 }
 
-                const hits = Array.isArray(data?.hits) ? data.hits : [];
+                if (!Array.isArray(data?.hits)) throw new Error('Invalid search results');
+                const hits = data.hits;
 
                 if (!append) {
                     currentQuery = normalizedQuery;
@@ -182,7 +213,7 @@
                 currentOffset = offset + hits.length;
 
                 setCount(typeof totalHits === 'number' ? totalHits : null);
-                dropdown.classList.add('show');
+                showDropdown();
                 hasMore = computeHasMore();
 
                 if (!append && restoreTargetOffset !== null) {
@@ -194,15 +225,17 @@
                     restoreTargetScroll = null;
                 }
             })
-            .catch(error => {
+            .catch(() => {
                 if (activeToken !== searchToken) {
                     return;
                 }
-                console.error('Search error:', error);
-                results.innerHTML = '<div class="no-results">Search error. Please try again.</div>';
-                dropdown.classList.add('show');
+                hasMore = false;
+                resultsCount.textContent = append ? 'Could not load more results.' : 'Search unavailable. Please try again.';
+                resultsCount.style.display = 'block';
+                showDropdown();
             })
             .finally(() => {
+                if (activeToken !== searchToken) return;
                 if (append) {
                     isFetchingMore = false;
                 }
@@ -221,8 +254,9 @@
             return;
         }
 
+        const token = searchToken;
         fetchPage(currentQuery, currentOffset, { append: true, showSpinner: false }).then(() => {
-            loadUntilOffset(targetOffset);
+            if (token === searchToken) loadUntilOffset(targetOffset);
         });
     }
 
@@ -236,18 +270,28 @@
     }
 
     function highlightResult(index) {
-        const items = results.querySelectorAll('.search-result-item');
-        items.forEach(item => item.classList.remove('highlighted'));
-
-        if (index >= 0 && index < items.length) {
-            items[index].classList.add('highlighted');
-            currentHighlight = index;
+        const previous = results.querySelector('.highlighted');
+        previous?.classList.remove('highlighted');
+        previous?.setAttribute('aria-selected', 'false');
+        const item = results.children[index];
+        if (!item) {
+            searchInput.removeAttribute('aria-activedescendant');
+            return;
         }
+        item.classList.add('highlighted');
+        item.setAttribute('aria-selected', 'true');
+        searchInput.setAttribute('aria-activedescendant', item.id);
+        // Scroll only the popup, accounting for its sticky count.
+        const rect = item.getBoundingClientRect();
+        const box = dropdown.getBoundingClientRect();
+        const top = box.top + resultsCount.offsetHeight;
+        if (rect.top < top || rect.height > box.bottom - top) dropdown.scrollTop += rect.top - top;
+        else if (rect.bottom > box.bottom) dropdown.scrollTop += rect.bottom - box.bottom;
     }
 
     function saveSearchStateForBackNav() {
         try {
-            sessionStorage.setItem('lastSearch', (currentQuery || '').trim());
+            sessionStorage.setItem('lastSearch', searchInput.value.trim());
             sessionStorage.setItem('lastSearchScroll', String(dropdown.scrollTop || 0));
             sessionStorage.setItem('lastSearchOffset', String(currentOffset || 0));
             sessionStorage.setItem('restoreOnBack', '1');
@@ -258,12 +302,8 @@
     searchInput.addEventListener('input', function() {
         const query = this.value.trim();
 
-        clearTimeout(searchTimeout);
-
-        if (query.length < 2) {
-            hideDropdown();
-            return;
-        }
+        hideDropdown();
+        if (query.length < 2) return;
 
         searchTimeout = setTimeout(() => {
             performSearch(query);
@@ -299,30 +339,44 @@
     });
 
     // Keyboard navigation
+    searchInput.form.addEventListener('submit', function(e) {
+        searchInput.value = searchInput.value.trim();
+        if (searchInput.value.length < 2) {
+            e.preventDefault();
+            return;
+        }
+        saveSearchStateForBackNav();
+    });
     searchInput.addEventListener('keydown', function(e) {
+        if (e.isComposing) return;
         const items = results.querySelectorAll('.search-result-item');
 
         switch (e.key) {
             case 'ArrowDown':
+                if (!items.length) return;
                 e.preventDefault();
                 currentHighlight = Math.min(currentHighlight + 1, items.length - 1);
                 highlightResult(currentHighlight);
                 break;
 
             case 'ArrowUp':
+                if (!items.length) return;
                 e.preventDefault();
                 currentHighlight = Math.max(currentHighlight - 1, -1);
                 highlightResult(currentHighlight);
                 break;
 
             case 'Enter':
-                e.preventDefault();
                 if (currentHighlight >= 0 && items[currentHighlight]) {
+                    e.preventDefault();
                     saveSearchStateForBackNav();
                     window.location.href = items[currentHighlight].dataset.url;
                 }
                 break;
 
+            case 'Tab':
+                hideDropdown();
+                break;
             case 'Escape':
                 hideDropdown();
                 this.blur();
