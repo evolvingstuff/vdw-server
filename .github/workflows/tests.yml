@@ -1,0 +1,80 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Required by the Django storage settings even when testing locally rendered pages.
+env:
+  AWS_ACCESS_KEY_ID: ci-placeholder
+  AWS_SECRET_ACCESS_KEY: ci-placeholder
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_STORAGE_BUCKET_NAME: vdw-ci-test
+  AWS_EC2_METADATA_DISABLED: "true"
+  MEILISEARCH_URL: http://127.0.0.1:7700
+  DJANGO_DEBUG: "false"
+
+jobs:
+  django:
+    name: Django and JavaScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Test JavaScript rendering
+        run: node --test tests/*.test.js
+      - name: Install application dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Check Django configuration and migrations
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          # The WSGI startup test runs in a subprocess outside Django's test database.
+          python manage.py migrate --noinput
+      - name: Run Django tests
+        run: python manage.py test --noinput --buffer
+
+  browser:
+    name: Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install test dependencies and headless Chromium
+        run: |
+          python -m pip install -r requirements.txt playwright==1.65.2
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Mobile reading and sharing
+        run: python tests/mobile_reading.py
+      - name: Keyboard accessibility
+        run: python tests/accessibility.py
+      - name: Search navigation
+        run: python tests/search_navigation.py
+      - name: Editorial review
+        run: python tests/editorial_review_ui.py
