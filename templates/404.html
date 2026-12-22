@@ -1,186 +1,108 @@
 {% extends "base.html" %}
 {% block canonical %}{% endblock %}
-{% block title %}Page Not Found · VitaminDWiki{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
+{% block title %}Page not found · VitaminDWiki{% endblock %}
 
 {% block extra_css %}
     .not-found {
-        margin-top: 6rem;
-        padding: 3rem;
-        border-radius: 16px;
-        background: linear-gradient(145deg, #f9fbff, #eef3ff);
-        box-shadow: 0 20px 45px rgba(30, 60, 90, 0.12);
-        text-align: center;
+        max-width: 42rem;
+        margin: clamp(1.25rem, 5vw, 3.5rem) auto;
+        color: #233e52;
+        overflow-wrap: anywhere;
     }
 
-    .not-found__icon {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 80px;
-        height: 80px;
-        margin-bottom: 1.5rem;
-        border-radius: 50%;
-        background: rgba(52, 152, 219, 0.1);
-        color: #3498db;
-        font-size: 2.5rem;
-        box-shadow: inset 0 0 0 1px rgba(52, 152, 219, 0.15);
-    }
-
-    .not-found__title {
-        margin: 0 0 0.75rem;
-        font-size: 2.5rem;
+    .not-found .status {
+        margin: 0;
+        color: #536a7a;
+        font-size: .83rem;
         font-weight: 700;
-        color: #2c3e50;
+        letter-spacing: .09em;
+        text-transform: uppercase;
     }
 
-    .not-found__lead {
-        margin: 0 auto 1.5rem;
-        max-width: 32ch;
-        font-size: 1.1rem;
-        color: #506070;
+    .not-found h1 {
+        font-size: clamp(1.65rem, 4vw, 2.15rem);
+        line-height: 1.2;
+        margin: .35rem 0 .65rem;
     }
 
-    .not-found__actions {
-        display: inline-flex;
-        gap: 0.75rem;
-        flex-wrap: wrap;
-        justify-content: center;
-        margin-top: 1.5rem;
+    .not-found p { margin: 0 0 1.15rem; }
+    .not-found h2 { font-size: 1.15rem; margin: 1.4rem 0 .3rem; }
+    .not-found a { color: #165e99; text-underline-offset: .17em; }
+
+    .recovery-search {
+        background: #f2f7fb;
+        border: 1px solid #d4e1ec;
+        border-radius: .7rem;
+        padding: clamp(.75rem, 2.5vw, 1.25rem);
     }
 
-    .not-found__actions a,
-    .not-found__actions button {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.75rem 1.4rem;
-        border-radius: 999px;
-        border: none;
-        background: #3498db;
+    .recovery-search label { display: block; font-size: 1rem; font-weight: 650; }
+    .recovery-fields { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: .5rem; }
+    .recovery-fields input, .recovery-fields button {
+        min-height: 46px;
+        padding: .5rem .8rem;
+        border-radius: .4rem;
+        font: inherit;
+        font-size: 1rem;
+    }
+    .recovery-fields input {
+        flex: 4 1 13rem;
+        min-width: 0;
+        color: #183447;
+        background: white;
+        border: 1px solid #698499;
+    }
+    .recovery-fields button {
+        flex: 1 1 auto;
+        background: #165e99;
         color: white;
-        font-weight: 600;
-        text-decoration: none;
-        box-shadow: 0 12px 25px rgba(52, 152, 219, 0.2);
-        transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        border: 0;
+        font-weight: 650;
         cursor: pointer;
     }
+    .recovery-fields button:hover { background: #124f80; }
 
-    .not-found__actions a:hover,
-    .not-found__actions button:hover {
-        transform: translateY(-1px);
-        background: #2c82c9;
-        box-shadow: 0 16px 30px rgba(44, 130, 201, 0.25);
+    .recovery-matches { padding-left: 1.5rem; margin: 0; }
+    .recovery-matches li { border-bottom: 1px solid #dce6ee; }
+    .recovery-matches li::marker { color: #526677; }
+    .recovery-matches a, .recovery-links a {
+        display: block;
+        min-height: 44px;
+        padding: .65rem 0;
+        line-height: 1.45;
     }
-
-    .not-found__actions a.secondary {
-        background: white;
-        color: #3498db;
-        border: 1px solid rgba(52, 152, 219, 0.35);
-        box-shadow: none;
-    }
-
-    .not-found__actions a.secondary:hover {
-        background: rgba(52, 152, 219, 0.08);
-        color: #2c82c9;
-        box-shadow: none;
-    }
-
-    .not-found__search-hint {
-        margin-top: 2rem;
-        font-size: 0.95rem;
-        color: #708090;
-    }
-
-    .not-found__suggestions-wrap {
-        margin-top: 2rem;
-        padding: 1.5rem;
-        border-radius: 14px;
-        background: rgba(255, 255, 255, 0.78);
-        box-shadow: inset 0 0 0 1px rgba(52, 152, 219, 0.12);
-        text-align: left;
-    }
-
-    .not-found__suggestions-title {
-        margin: 0 0 0.85rem;
-        font-size: 1rem;
-        font-weight: 700;
-        color: #29465f;
-    }
-
-    .not-found__suggestions {
-        margin: 0;
-        padding-left: 1.2rem;
-        color: #355068;
-    }
-
-    .not-found__suggestions li + li {
-        margin-top: 0.55rem;
-    }
-
-    .not-found__suggestions a {
-        color: #2167ad;
-        font-weight: 600;
-        text-decoration: none;
-    }
-
-    .not-found__suggestions a:hover {
-        text-decoration: underline;
-    }
-
-    @media (max-width: 600px) {
-        .not-found {
-            padding: 2.25rem 1.75rem;
-            margin-top: 4rem;
-        }
-
-        .not-found__title {
-            font-size: 2rem;
-        }
-
-        .not-found__lead {
-            font-size: 1rem;
-        }
-
-        .not-found__actions {
-            flex-direction: column;
-            width: 100%;
-        }
-
-        .not-found__actions a,
-        .not-found__actions button {
-            justify-content: center;
-            width: 100%;
-        }
-    }
+    .recovery-links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin-top: .85rem; }
 {% endblock %}
 
 {% block content %}
     <section class="not-found" aria-labelledby="not-found-heading">
-        <div class="not-found__icon" aria-hidden="true">⌕</div>
-        {% if requested_phrase %}
-            <h1 id="not-found-heading" class="not-found__title">Cannot find "{{ requested_phrase }}"</h1>
-        {% else %}
-            <h1 id="not-found-heading" class="not-found__title">We couldn't find that page</h1>
-        {% endif %}
-        <p class="not-found__lead">
-            Maybe the link is outdated or the page has moved. Try one of these likely matches, search the site, or head back to the homepage.
-        </p>
-        {% if suggestions %}
-            <div class="not-found__suggestions-wrap">
-                <h2 class="not-found__suggestions-title">Possible matches</h2>
-                <ol class="not-found__suggestions">
-                    {% for suggestion in suggestions %}
-                        <li><a href="{{ suggestion.url }}">{{ suggestion.title }}</a></li>
-                    {% endfor %}
-                </ol>
+        <p class="status">Error 404</p>
+        <h1 id="not-found-heading">We couldn’t find that page</h1>
+        <p>The link may be out of date. Try a few words from the title or browse by topic.</p>
+
+        <form class="recovery-search" action="{% url 'search_page' %}" method="get"
+              role="search" aria-label="Find a missing page">
+            <label for="recovery-query">Search by title or topic</label>
+            <div class="recovery-fields">
+                <input id="recovery-query" type="search" name="q" value="{{ requested_phrase }}"
+                       autocomplete="off" minlength="2" required enterkeyhint="search">
+                <button type="submit">Search</button>
             </div>
+        </form>
+
+        {% if suggestions %}
+            <h2>Possible matches</h2>
+            <ol class="recovery-matches">
+                {% for suggestion in suggestions %}
+                    <li><a href="{{ suggestion.url }}">{{ suggestion.title }}</a></li>
+                {% endfor %}
+            </ol>
         {% endif %}
-        <div class="not-found__actions">
-            <a href="/" class="primary">Go to homepage</a>
-            <a href="/pages/recent/" class="secondary">Browse latest pages</a>
-        </div>
-        <p class="not-found__search-hint">
-            Tip: The search bar above looks across site pages and published content.
-        </p>
+        <nav class="recovery-links" aria-label="Browse VitaminDWiki">
+            <a href="{% url 'tag_list' %}">Topics</a>
+            <a href="{% url 'recent_page_list' %}">Recent pages</a>
+            <a href="{% url 'homepage' %}">Home</a>
+        </nav>
     </section>
 {% endblock %}

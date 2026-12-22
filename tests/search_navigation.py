@@ -5,6 +5,34 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import sync_playwright
 
 from mobile_reading import ORIGIN, article, offline_page
+from django.template.loader import render_to_string
+
+
+def check_recovery(browser):
+    page = offline_page(browser)
+    html = render_to_string('404.html', {
+        'requested_phrase': 'Vitamin D and magnesium',
+        'suggestions': [{'title': 'Overview of magnesium and vitamin D', 'url': '/pages/magnesium/'},
+                        {'title': 'Vitamin D cofactors in a nutshell', 'url': '/pages/cofactors/'}],
+    })
+    page.route(ORIGIN + '/old-link', lambda route: route.fulfill(status=404, content_type='text/html', body=html))
+    page.route(ORIGIN + '/search/?**', lambda route: route.fulfill(content_type='text/html', body='Results'))
+    # Confirm that the recovery form works without any site scripts.
+    page.route(ORIGIN + '/static/pages/js/**', lambda route: route.abort())
+    for width in (320, 390, 1280):
+        page.set_viewport_size({'width': width, 'height': 740})
+        assert page.goto(ORIGIN + '/old-link').status == 404
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        field = page.get_by_role('searchbox', name='Search by title or topic')
+        assert field.input_value() == 'Vitamin D and magnesium'
+        assert page.locator('.recovery-matches a').first.bounding_box()['y'] < 620
+        assert page.locator('.recovery-links a').count() == 3
+        field.fill('D3 & magnesium')
+        field.press('Enter')
+        page.wait_for_url(ORIGIN + '/search/?**')
+        assert parse_qs(urlsplit(page.url).query) == {'q': ['D3 & magnesium']}
+    page.close()
+    print('Missing-page recovery passed without site scripts')
 
 
 def run(browser, width):
@@ -71,5 +99,6 @@ def run(browser, width):
 if __name__ == '__main__':
     with sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=os.getenv('CHROMIUM_EXECUTABLE'))
+        check_recovery(browser)
         for width in [390, 1280]:
             run(browser, width)

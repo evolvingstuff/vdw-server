@@ -80,3 +80,23 @@ class NotFoundViewTests(TestCase):
         response = self.client.get('/Some+missing+page+title')
         self.assertEqual(response.status_code, 404)
         search.assert_not_called()
+
+    @override_settings(ENABLE_404_SUGGESTIONS=False)
+    def test_recovery_form_uses_only_title_words_and_keeps_the_404(self):
+        response = self.client.get('/tiki-index.php', {'page': 'Bone & "D"', 'utm_source': 'private-marker'})
+        self.assertContains(response, 'value="Bone &amp; &quot;D&quot;"', status_code=404)
+        self.assertContains(response, 'action="/search/" method="get"', status_code=404)
+        self.assertContains(response, 'name="robots" content="noindex, follow"', status_code=404)
+        self.assertNotContains(response, 'rel="canonical"', status_code=404)
+        self.assertNotContains(response, 'private-marker', status_code=404)
+        self.assertNotContains(response, 'Possible matches', status_code=404)
+        for text in ('Topics', 'Recent pages', 'Home'):
+            self.assertContains(response, f'>{text}</a>', status_code=404)
+
+    @override_settings(ENABLE_404_SUGGESTIONS=False)
+    def test_recovery_field_is_empty_for_non_titles(self):
+        for path in ('/wp-login.php', '/missing.pdf', '/missing@example.com', '/12345/',
+                     '/pages/' + 'x' * 180 + '/', '/%3Cscript%3E'):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertContains(response, 'id="recovery-query" type="search" name="q" value=""', status_code=404)

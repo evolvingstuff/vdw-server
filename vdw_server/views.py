@@ -6,7 +6,7 @@ from django.http import FileResponse, Http404, HttpResponse, HttpResponsePermane
 from django.shortcuts import render
 from django.utils.cache import get_conditional_response
 from django.utils.http import http_date
-from vdw_server.not_found_suggestions import get_not_found_requested_phrase, resolve_not_found
+from vdw_server.not_found_suggestions import get_not_found_requested_phrase, recovery_search_text, resolve_not_found
 
 
 def page_detail_fallback(request, raw_slug):
@@ -34,7 +34,7 @@ def custom_page_not_found(request, exception, template_name="404.html"):
         request,
         template_name,
         {
-            'requested_phrase': requested_phrase,
+            'requested_phrase': recovery_search_text(requested_phrase),
             'suggestions': suggestions,
         },
         status=404,

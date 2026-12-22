@@ -183,3 +183,14 @@ def get_not_found_requested_phrase(request: HttpRequest) -> str:
     """Best human-readable phrase for a missing request path (no lookups)."""
     phrases = _extract_request_queries(request)
     return phrases[0] if phrases else ''
+
+
+def recovery_search_text(phrase: str) -> str:
+    """Offer editable title words, leaving filenames and non-title text out of the form."""
+    if not 2 <= len(phrase) <= 160 or not any(c.isalpha() for c in phrase):
+        return ''
+    if _JUNK_EXTENSIONS.search(phrase) or re.search(r'\.(pdf|webp|docx?|xlsx?|pptx?)$', phrase, re.I):
+        return ''
+    if re.search(r'[@<>=]|https?:|\S{60,}', phrase, re.I):
+        return ''
+    return phrase
