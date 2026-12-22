@@ -35,12 +35,12 @@ BODY = """
 """
 
 
-def article(body, title="Vitamin D research and studies", chat=True):
+def article(body, title="Vitamin D research and studies", chat=True, updated=None):
     return render_to_string('pages/page_detail.html', {
         'page': SimpleNamespace(
             title=title, content_html=prepare_content_html(body), content_md='', status='published',
             created_date=datetime(2020, 9, 20, 16, tzinfo=timezone.utc),
-            public_modified_date=datetime(2024, 6, 1, 16, tzinfo=timezone.utc),
+            public_modified_date=updated or datetime(2024, 6, 1, 16, tzinfo=timezone.utc),
         ),
         'canonical_url': ORIGIN + '/article',
         'ai_chat_origin': 'https://chat.test' if chat else '',
@@ -127,9 +127,7 @@ def check_article_actions(page):
     assert page.evaluate('shared') == {'title': 'Vitamin D research and studies', 'url': url}
     page.click('[data-cite]')
     citation = page.evaluate('copied')
-    assert citation.startswith('“Vitamin D research and studies” VitaminDWiki. Created September 20, 2020. '
-                               'Updated June 1, 2024. Accessed ')
-    assert citation.endswith('. ' + url)
+    assert citation == '“Vitamin D research and studies” Created Sep 2020, updated Jun 2024.\n' + url
     page.click('[data-print]')
     assert page.evaluate('printRequested')
 
@@ -170,6 +168,38 @@ def check_article_actions(page):
     print('Sharing, clipboard fallback and print passed')
 
 
+def check_rich_citation(browser):
+    page = offline_page(browser)
+    title = 'D & K <example>'
+    rendered = article(BODY, title=title, updated=datetime(2020, 9, 28, 16, tzinfo=timezone.utc))
+    page.route(ORIGIN + '/article', lambda r: r.fulfill(content_type='text/html', body=rendered))
+    page.goto(ORIGIN + '/article#saved-link')
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'clipboard', {value: {
+            write: async ([item]) => {
+                const text = await (await item.getType('text/plain')).text();
+                const html = await (await item.getType('text/html')).text();
+                window.rich = {text, html};
+            },
+            writeText: async value => { window.plain = value; }
+        }});
+    }""")
+    page.click('[data-cite]')
+    page.wait_for_function('!!window.rich')
+    expected = f'“{title}” Created Sep 2020.\n{ORIGIN}/article'
+    assert page.evaluate('rich.text') == expected
+    assert page.evaluate('rich.html') == (
+        '<strong>“D &amp; K &lt;example&gt;”</strong> Created Sep 2020.<br>'
+        f'<a href="{ORIGIN}/article">{ORIGIN}/article</a>'
+    )
+    assert page.evaluate('window.plain === undefined')
+    page.evaluate("() => { navigator.clipboard.write = async () => { throw new Error('plain text only'); }; }")
+    page.click('[data-cite]')
+    assert page.evaluate('plain') == expected
+    page.close()
+    print('Formatted citation, same-month dates and plain-text fallback passed')
+
+
 def check_chart_layout(browser):
     page = offline_page(browser)
     url = 'https://d378j1rmrlek7x.cloudfront.net/attachments/jpg/gominak-2012.jpg'
@@ -193,6 +223,7 @@ def check_chart_layout(browser):
 
 
 def run(browser):
+    check_rich_citation(browser)
     check_chart_layout(browser)
     page = offline_page(browser)
     errors = []

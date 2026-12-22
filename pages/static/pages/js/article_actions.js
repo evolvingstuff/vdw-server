@@ -11,11 +11,17 @@
     email.href = 'mailto:?subject=' + encodeURIComponent(title.replace(/[\r\n]+/g, ' ')) +
         '&body=' + encodeURIComponent(url);
 
-    function citation() {
-        const today = new Intl.DateTimeFormat('en-US', {dateStyle: 'long'}).format(new Date());
-        const revision = updated && updated !== created ? ' Updated ' + updated + '.' : '';
-        return '“' + title + '” VitaminDWiki. Created ' + created + '.' + revision +
-            ' Accessed ' + today + '. ' + url;
+    function copyCitation() {
+        const revision = updated && updated !== created ? ', updated ' + updated : '';
+        const dates = ' Created ' + created + revision + '.';
+        const heading = document.createElement('strong');
+        heading.textContent = '“' + title + '”';
+        const link = document.createElement('a');
+        link.href = url;
+        link.textContent = url;
+        const citation = document.createElement('div');
+        citation.append(heading, dates, document.createElement('br'), link);
+        return copy(heading.textContent + dates + '\n' + url, citation.innerHTML);
     }
 
     function showDialog(text, manual = false) {
@@ -34,9 +40,24 @@
     }
 
     let feedbackTimer;
-    async function copy(text) {
+    async function writeClipboard(text, html) {
+        if (html && window.ClipboardItem && navigator.clipboard?.write) {
+            try {
+                await navigator.clipboard.write([new ClipboardItem({
+                    'text/plain': new Blob([text], {type: 'text/plain'}),
+                    'text/html': new Blob([html], {type: 'text/html'}),
+                })]);
+                return;
+            } catch {
+                // Some browsers allow plain text but reject formatted clipboard writes.
+            }
+        }
+        await navigator.clipboard.writeText(text);
+    }
+
+    async function copy(text, html) {
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboard(text, html);
         } catch {
             showDialog(text, true);
             return;
@@ -64,7 +85,7 @@
         showDialog(url);
     });
     copyLink.addEventListener('click', () => copy(url));
-    tools.querySelector('[data-cite]').addEventListener('click', () => copy(citation()));
+    tools.querySelector('[data-cite]').addEventListener('click', copyCitation);
     tools.querySelector('[data-print]').addEventListener('click', () => window.print());
     tools.hidden = false;
 })();
