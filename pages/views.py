@@ -13,6 +13,7 @@ from django.core.files.storage import default_storage
 from django.utils.text import slugify
 from .models import Page
 from .alias_cache import lookup_path
+from .article_images import reserve_image_space
 from .legacy_links import destinations, repair_legacy_links, repair_padded_links
 from .recent_cache import get_recent_pages
 from tags.services import topic_counts_if_ready
@@ -101,7 +102,8 @@ def prepare_content_html(html):
     # demote_headings also fixes HTML stored before headings were demoted at save time.
     html = fix_doi_link_periods(demote_headings(add_file_icons_to_html(html)))
     html = remove_empty_table_headers(balance_divs(unwrap_legacy_code_blocks(html)))
-    return repair_legacy_links(add_lazy_loading(linkify_bare_doi_urls(html)))
+    html = reserve_image_space(add_lazy_loading(linkify_bare_doi_urls(html)))
+    return repair_legacy_links(html)
 
 
 def add_file_icons_to_html(html):

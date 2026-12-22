@@ -170,7 +170,30 @@ def check_article_actions(page):
     print('Sharing, clipboard fallback and print passed')
 
 
+def check_chart_layout(browser):
+    page = offline_page(browser)
+    url = 'https://d378j1rmrlek7x.cloudfront.net/attachments/jpg/gominak-2012.jpg'
+    rendered = article(f'<img src="{url}" width="600"><p id="after-chart">Following text</p>')
+    page.route(ORIGIN + '/chart-test', lambda r: r.fulfill(content_type='text/html', body=rendered))
+    pending = []
+    page.route(url, lambda r: pending.append(r))
+    for width in (390, 1280):
+        page.set_viewport_size({'width': width, 'height': 800})
+        page.goto(ORIGIN + '/chart-test', wait_until='domcontentloaded')
+        chart = page.locator('.markdown-content img')
+        before = page.locator('#after-chart').bounding_box()['y']
+        box = chart.bounding_box()
+        assert box['width'] <= min(600, width) and box['height'] > 150, box
+        pending.pop().fulfill(content_type='image/svg+xml',
+                              body='<svg xmlns="http://www.w3.org/2000/svg" width="744" height="494"/>')
+        chart.evaluate('img => img.decode()')
+        assert abs(page.locator('#after-chart').bounding_box()['y'] - before) < 1
+    page.close()
+    print('Chart space reserved before download')
+
+
 def run(browser):
+    check_chart_layout(browser)
     page = offline_page(browser)
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
