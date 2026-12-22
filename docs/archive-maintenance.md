@@ -16,6 +16,20 @@ From the repository root, check coverage with `.venv/bin/python scripts/image_si
 
 Omit the limit to check all remaining candidates. Only the site's own public CDN receives requests. A 4 KiB header is usually enough. A second request can read up to 64 KiB. Successful checks are cached in the private `docs/audience/image-checks.json`. Repeated failures are excluded from the manifest. To refresh a replaced file that kept the same name, remove its entry from both the manifest and local cache before measuring again. Review the manifest diff before deployment. The generator is an offline maintenance command and new uploads need a subsequent run.
 
+## Responsive copies
+
+The header chooses a lossless WebP copy based on display width and pixel density. The PNG remains the fallback. Regenerate the five sizes from the checked-in original with `.venv/bin/python -m scripts.responsive_images --logo`.
+
+For a large article image, use a trusted local copy of the exact public attachment. The folder should mirror the CDN paths. For example, with the original at `/path/to/attachments/jpg/gominak-2012.jpg`, run
+
+```sh
+.venv/bin/python -m scripts.responsive_images --attachments /path/to/attachments jpg/gominak-2012.jpg
+```
+
+The generator never contacts storage. It checks the path and measured dimensions, but those cannot establish that a local image has the right content. Verify the original and check chart labels on the smaller versions before committing files in `pages/static/pages/images/responsive/`. Only explicitly named keys are processed. Animated images, GIFs, embedded color profiles, very large images and copies saving less than 15% are skipped. Treat changed originals as replacements and retire the old copies for that key before packaging new ones.
+
+Only packaged variants are offered to browsers. The display code preserves the original source and opens it for closer inspection. It skips custom sizing, existing responsive markup and unmeasured images. Restart the local process to pick up changed files. Deployment Manager includes tracked static assets through the usual workflow.
+
 ## Link audit
 
 Run `.venv/bin/python -m scripts.link_audit` to rebuild the private `docs/audience/link-audit.html` from the local database. To include saved attachment evidence when available, run

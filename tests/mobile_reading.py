@@ -9,6 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import django
 from playwright.sync_api import sync_playwright
@@ -222,7 +223,40 @@ def check_chart_layout(browser):
     print('Chart space reserved before download')
 
 
+def check_responsive_images(browser):
+    page = offline_page(browser)
+    original = 'https://d378j1rmrlek7x.cloudfront.net/attachments/jpg/gominak-2012.jpg'
+    small = '/static/pages/images/responsive/test.jpg'
+    with patch('pages.article_images.available_variants', return_value={'test': {480: 'test.jpg'}}), \
+            patch('pages.article_images.variant_id', return_value='test'):
+        html = article(f'<img src="{original}" alt="Chart">')
+    page.route(ORIGIN + '/responsive', lambda route: route.fulfill(content_type='text/html', body=html))
+    page.route(original, lambda route: route.fulfill(content_type='image/svg+xml',
+               body='<svg xmlns="http://www.w3.org/2000/svg" width="744" height="494"/>'))
+    page.route(ORIGIN + small, lambda route: route.fulfill(content_type='image/svg+xml',
+               body='<svg xmlns="http://www.w3.org/2000/svg" width="480" height="319"/>'))
+    page.goto(ORIGIN + '/responsive')
+    chart = page.get_by_role('img', name='Chart')
+    assert chart.evaluate('img => img.currentSrc') == ORIGIN + small
+    assert chart.evaluate('img => img.closest("a").href') == original
+    # A distinct URL prevents the browser from reusing the successfully decoded copy.
+    missing = small.replace('test.jpg', 'missing.jpg')
+    page.route(ORIGIN + '/missing-variant', lambda route: route.fulfill(
+        content_type='text/html', body=html.replace(small, missing)))
+    page.route(ORIGIN + missing, lambda route: route.fulfill(status=404, body='Not found'))
+    with page.expect_request(ORIGIN + missing):
+        page.goto(ORIGIN + '/missing-variant')
+    page.wait_for_function("""() => {
+        const img = document.querySelector('img[alt="Chart"]');
+        return img.complete && img.naturalWidth > 0 && img.currentSrc === img.src;
+    }""")
+    assert chart.evaluate('img => img.currentSrc') == original
+    page.close()
+    print('Responsive chart selection, original link and failure fallback passed')
+
+
 def run(browser):
+    check_responsive_images(browser)
     check_rich_citation(browser)
     check_chart_layout(browser)
     page = offline_page(browser)
@@ -237,6 +271,10 @@ def run(browser):
     for width in (320, 390, 768, 1024, 1280):
         page.set_viewport_size({'width': width, 'height': 844})
         page.goto(ORIGIN + '/article')
+        logo = page.locator('.nav-logo')
+        logo_width = 122 if width <= 860 else 171
+        assert logo.evaluate('img => img.currentSrc').endswith(f'/logo-{logo_width}.webp')
+        assert logo.evaluate('img => img.complete && img.naturalWidth > 0')
         details = page.locator('#post-toc details')
         assert details.evaluate('e => e.open') == (width > 860)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

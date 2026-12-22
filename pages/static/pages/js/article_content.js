@@ -663,8 +663,16 @@
             const images = container.querySelectorAll('img');
 
             images.forEach((image) => {
-                const source = image.currentSrc || image.getAttribute('src');
+                // The small copy is for inline reading. Keep the original for zoom and download.
+                const responsive = image.hasAttribute('data-vdw-responsive');
+                const source = responsive ? image.getAttribute('src') : image.currentSrc || image.getAttribute('src');
                 if (!source) return;
+                if (responsive) {
+                    // An older cached page may refer to a retired static file.
+                    const useOriginal = () => image.removeAttribute('srcset');
+                    if (image.complete && !image.naturalWidth) useOriginal();
+                    else image.addEventListener('error', useOriginal, { once: true });
+                }
 
                 const existingAnchor = image.closest('a');
                 if (existingAnchor) {

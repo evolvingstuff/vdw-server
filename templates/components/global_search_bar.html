@@ -3,11 +3,17 @@
     <!-- Left Navigation -->
     <nav class="nav-left" aria-label="Main">
         <a href="{% url 'homepage' %}" class="nav-brand">
-            <img 
-                src="{% static 'pages/images/logo.png' %}"
-                alt="VitaminDWiki home"
-                class="nav-logo"
-            />
+            <picture>
+                <source type="image/webp"
+                    sizes="(max-width: 380px) 106px, (max-width: 860px) 122px, 171px"
+                    srcset="{% static 'pages/images/logo-122.webp' %} 122w,
+                            {% static 'pages/images/logo-171.webp' %} 171w,
+                            {% static 'pages/images/logo-244.webp' %} 244w,
+                            {% static 'pages/images/logo-342.webp' %} 342w,
+                            {% static 'pages/images/logo-594.webp' %} 594w">
+                <img src="{% static 'pages/images/logo.png' %}" width="594" height="146"
+                     alt="VitaminDWiki home" class="nav-logo">
+            </picture>
         </a>
         <!-- <a href="{% url 'homepage' %}" class="nav-link">Home</a> -->
         <!-- Commented out per request: hide All Pages/All Tags from header -->
