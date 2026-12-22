@@ -51,6 +51,14 @@ class Page(HTMLParser):
             self.in_title = False
 
 
+def archive_sample(urls, base, size=6):
+    """Use the same stable set of archive articles in the manual and offline checks."""
+    articles = (url for url in urls if url.startswith(base + '/pages/')
+                and url != base + '/pages/recent/'
+                and re.fullmatch('/pages/[a-z0-9_-]+/', url[len(base):]))
+    return sorted(articles, key=lambda url: sha256(url.encode()).digest())[:size]
+
+
 def check(base=SITE, *, seo=False, compare_asset=False, get=requests.get):
     failures, warnings = [], []
 
@@ -111,9 +119,7 @@ def check(base=SITE, *, seo=False, compare_asset=False, get=requests.get):
         missing = {base + path for path in recent} - urls
         if missing:
             failures.append(f'{len(missing)} recent URLs absent from sitemap')
-        sample = sorted((url for url in urls if re.fullmatch('/pages/[a-z0-9_-]+/', url[len(base):])
-                         and url.startswith(base+'/pages/') and url != base+'/pages/recent/'),
-                        key=lambda u: sha256(u.encode()).digest())[:6]
+        sample = archive_sample(urls, base)
         for url in sample:
             inspect(url[len(base):])
         print(f'{len(urls):,} sitemap URLs, {len(recent)} recent links, {len(sample)} archive samples')

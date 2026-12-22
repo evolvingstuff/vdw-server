@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>VitaminDWiki · Local search checks</title>
+<style>
+:root {font:16px/1.5 system-ui,sans-serif;color:#173649;background:#f3f6f6;--rule:#d7e3e8}
+* {box-sizing:border-box}
+body {max-width:1080px;padding:clamp(12px,3vw,36px);margin:auto;overflow-wrap:anywhere}
+header,section {border-radius:14px;padding:clamp(16px,3vw,32px)}
+header {background:#113449;color:white}
+header p {color:#d1e4ee}
+h1,h2,h3,p,ul {margin:0}
+h1 {font-size:clamp(1.8rem,4.3vw,2.7rem);letter-spacing:-.04em;line-height:1.2;margin:6px 0 12px}
+h2 {font-size:1.35rem;letter-spacing:-.01em}
+.eyebrow {color:#ffcd72;letter-spacing:.12em;font-size:.76rem;text-transform:uppercase;font-weight:700}
+section {margin:16px 0;background:white;border:1px solid var(--rule)}
+.stats {display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0 0;border-top:1px solid #416379;padding-top:16px}
+.stats b {display:block;font-size:1.7rem}
+.stats span {color:#cee1ea;font-size:.9rem}
+p,small {color:#52687a;font-size:.92rem}
+p {margin-top:6px}
+small {display:block;font-size:.83rem}
+ul {padding-left:1.3em}
+.row,.counts {display:flex;gap:8px 20px;flex-wrap:wrap;align-items:baseline}
+.row {justify-content:space-between}
+.counts {margin:10px 0}
+.good {color:#006e5c}
+.review {color:#884b13}
+.bad {color:#a22a21}
+.entry {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 22px;border-top:1px solid var(--rule);padding:13px 0;font-size:.94rem}
+.entry small {margin-top:3px}
+summary {cursor:pointer;font-weight:650;padding:10px 0}
+summary:focus-visible {outline:3px solid #14698a}
+footer {padding:0 4px}
+@media(max-width:650px){.entry {grid-template-columns:1fr}.stats {grid-template-columns:1fr}.stats b {display:inline-block;min-width:7rem;font-size:1.2rem}}
+@media print {body {background:white}header {print-color-adjust:exact}.entry {break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+<div class="eyebrow">VitaminDWiki &nbsp; / &nbsp; Local archive</div>
+<h1>Search visibility checks</h1>
+<p>Latest article update in this copy &nbsp; <strong>{{ latest }}</strong></p>
+{% if search %}<p>Search Console sample &nbsp; {{ search }}</p>{% endif %}
+<div class="stats">
+<div><b>{{ articles }}</b> <span>Published articles</span></div>
+<div><b>{{ urls }}</b> <span>Generated sitemap URLs</span></div>
+<div><b>{{ recent }}</b> <span>Recent links checked</span></div>
+</div>
+</header>
+<section>
+<div class="row"><h2>Sitemap and crawler rules</h2>
+{% if errors %}<b class="bad">{{ errors|length }} site finding{{ errors|length|pluralize }}</b>{% else %}<b class="good">Passed</b>{% endif %}</div>
+{% if errors %}<ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+{% else %}<p>The generated sitemap matches the published article paths and includes the homepage, directories and recent links. The local robots file lists the sitemap and passed the basic crawl check.</p>{% endif %}
+</section>
+<section>
+<h2>Page sample</h2>
+<div class="counts"><b class="bad">{{ failed }} failed</b><b class="review">{{ review }} for review</b><b class="good">{{ passed }} passed</b><b>{{ skipped }} unavailable</b></div>
+<p>Failures cover the local response, title, canonical URL, indexing directives and search controls. Review notes cover headings, descriptions, social previews and structured data. The recent directory only gets the heading check among these review items.</p>
+{% if search %}<p>Top clicks and top impressions each include up to five article paths. Overlapping picks are checked once. Search URLs absent from this copy require separate verification.</p>{% endif %}
+</section>
+{% if failed or review or skipped %}
+<section>
+<h2>Findings by page</h2>
+{% for row in rows %}
+{% if row.errors or row.warnings %}
+<div class="entry">
+<div>{{ row.path }}<small>{{ row.reasons|join:" · " }}</small></div>
+<div>
+{% for error in row.errors %}<div class="bad"><b>Failed</b> · {{ error }}</div>{% endfor %}
+{% for warning in row.warnings %}<div class="review"><b>{% if row.skipped %}Unavailable{% else %}Review{% endif %}</b> · {{ warning }}</div>{% endfor %}
+</div>
+</div>
+{% endif %}
+{% endfor %}
+</section>
+{% endif %}
+{% if passed %}
+<section><details><summary>Show {{ passed }} passing page{{ passed|pluralize }}</summary>
+{% for row in rows %}{% if not row.errors and not row.warnings %}
+<div class="entry"><div>{{ row.path }}</div><small>{{ row.reasons|join:" · " }}</small></div>
+{% endif %}{% endfor %}
+</details></section>
+{% endif %}
+<footer>
+<p>Generated {{ generated }} using local Django views and a temporary sitemap. The checks do not measure live server behavior, actual Google indexing, ranking or the accuracy of medical claims.</p>
+</footer>
+</body>
+</html>
