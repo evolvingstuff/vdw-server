@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
 import ssl
 import subprocess
@@ -64,8 +65,42 @@ ROOT_CODE_UPLOAD_PATTERNS = (
 # tutorial video scripts and their builds (hundreds of MB), which the site doesn't use.
 UPLOAD_SKIPPED_DIRS = frozenset({
     '.git', '__pycache__', '.venv', 'venv', '.pytest_cache', '.idea', '.vscode',
-    'data', 'data.ms', 'tutorial_videos',
+    'data', 'data.ms', 'tutorial_videos', 'docs', 'tmp', 'dumps', 'logs', '.github',
 })
+
+
+RUNTIME_DIRS = frozenset({
+    'ai_chat', 'core', 'helper_functions', 'pages', 'search', 'site_pages', 'tags',
+    'templates', 'vdw_server', 'wiki_api',
+})
+
+
+def stage_release(root: Path, staging: Path):
+    """Only tracked runtime files can reach recursive SCP. Keep local edits to tracked code."""
+    paths = subprocess.check_output(['git', 'ls-files', '-z'], cwd=root).decode().split('\0')
+    for raw in paths:
+        if not raw:
+            continue
+        path = Path(raw)
+        if len(path.parts) == 1:
+            if not any(path.match(pattern) for pattern in ROOT_CODE_UPLOAD_PATTERNS):
+                continue
+        elif path.parts[0] not in RUNTIME_DIRS:
+            continue
+        if path.name.startswith('.env') or path.suffix in {'.sqlite3', '.zip', '.log', '.pyc'}:
+            continue
+        source = root / path
+        if source.is_symlink() or source.resolve() != root.resolve() / path:
+            raise ValueError(f'Refusing symlink in release: {path}')
+        if not source.is_file():
+            raise ValueError(f'Missing tracked release file: {path}')
+        target = staging / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    for required in ('Dockerfile', 'docker-compose.yml', 'docker-entrypoint.sh', '.dockerignore',
+                     'manage.py', 'requirements.txt', 'pages/image_sizes.json', 'pages/verified_references.json'):
+        if not (staging / required).is_file():
+            raise ValueError(f'Missing release file: {required}')
 
 
 class DockerDeployment:
@@ -259,7 +294,7 @@ class DockerDeployment:
             ]
             if changed_entries:
                 print("\n⚠️  WARNING: You have uncommitted local changes on this machine.")
-                print("   Deployment will upload these uncommitted changes to the server.")
+                print("   Tracked runtime edits will be uploaded. Add new runtime files to Git before deployment.")
                 preview_limit = 10
                 for entry in changed_entries[:preview_limit]:
                     print(f"   {entry}")
@@ -2012,20 +2047,14 @@ class DockerDeployment:
                 print(f"❌ Failed to prepare remote app directory: {error}")
                 return False
 
-            with SCPClient(self.ssh_client.get_transport()) as scp:
-                # Upload all important files
-                for pattern in ROOT_CODE_UPLOAD_PATTERNS:
-                    for file_path in Path('.').glob(pattern):
-                        if file_path.name not in ['.env', 'db.sqlite3']:
-                            print(f"   Uploading {file_path}...")
-                            scp.put(str(file_path), f"{app_path}/{file_path.name}")
-                
-                # Upload directories (pages, templates, static, etc.)
-                for dir_path in Path('.').iterdir():
-                    if dir_path.is_dir() and dir_path.name not in UPLOAD_SKIPPED_DIRS:
-                        print(f"   Uploading directory {dir_path}...")
-                        scp.put(str(dir_path), app_path, recursive=True)
-            
+            with tempfile.TemporaryDirectory() as temp:
+                staging = Path(temp)
+                stage_release(Path.cwd(), staging)
+                with SCPClient(self.ssh_client.get_transport()) as scp:
+                    for path in sorted(staging.iterdir()):
+                        print(f"   Uploading {path.name}...")
+                        scp.put(str(path), app_path, recursive=path.is_dir())
+
             # Preserve /app/data ownership because it contains the live SQLite DB
             # and persistent Meilisearch files on the dedicated data volume.
             success, output, error = self.execute_command(
@@ -2082,6 +2111,12 @@ class DockerDeployment:
             if not self.rebuild_and_restart_stack(reindex_search=needs_search_reindex):
                 return False
 
+            if target_host == self.production_host and self.provisioning:
+                from scripts.site_check import verify_release
+                domain = self._domain_config()['primary']
+                if domain and not verify_release('https://' + domain):
+                    print('The stack restarted but public verification failed.')
+                    return False
             print("✅ Code deployment completed successfully!")
             print(f"🌐 Site should be available at: http://{target_host}:{self.config['django_port']}")
             return True

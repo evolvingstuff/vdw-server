@@ -47,3 +47,13 @@ Plausible export *.zip
 
 # Static files (will be collected in container)
 static/
+
+# Keep local reports and earlier deployment leftovers out of app images.
+docs/
+tmp/
+dumps/
+tutorial_videos/
+logs/
+.env.*
+*.sqlite3.*
+.github/
