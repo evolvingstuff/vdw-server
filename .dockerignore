@@ -44,6 +44,7 @@ PLAN.md
 docs/audience/
 tmp/traffic*.html
 Plausible export *.zip
+*Performance-on-Search*.zip
 
 # Static files (will be collected in container)
 static/

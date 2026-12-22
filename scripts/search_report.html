@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Search performance · VitaminDWiki</title>
+<style>
+:root {font:16px/1.48 system-ui,sans-serif;color:#19374a;background:#f2f6f6;--ink:#113449;--muted:#526b79;--line:#dbe5e7;--green:#007867}
+* {box-sizing:border-box}
+body {max-width:1160px;margin:auto;padding:clamp(12px,3.5vw,42px);font-variant-numeric:tabular-nums}
+header {background:var(--ink);color:white;border-radius:18px;padding:clamp(18px,3.4vw,38px)}
+nav,.row,.tools {display:flex;align-items:center;flex-wrap:wrap;gap:10px 24px;justify-content:space-between}
+nav {margin:0 0 18px;font-size:.9rem}
+a {color:#125f86;text-underline-offset:3px}
+nav strong {margin-right:auto}
+h1,h2,h3,p,figure {margin:0}
+h1 {font-size:clamp(1.9rem,4.4vw,3.3rem);letter-spacing:-.045em;line-height:1.16;margin:6px 0}
+h2 {letter-spacing:-.025em;font-size:1.45rem}
+h3 {font-size:1.05rem}
+.eyebrow {font-size:.75rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--green)}
+header .eyebrow {color:#fdd17b}
+.metrics,.comparisons {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin-top:16px}
+.metrics {grid-template-columns:repeat(4,1fr);color:#c7dee7;padding-top:18px;border-top:1px solid #426274;font-size:.9rem}
+.metrics b {display:block;color:white;font-size:clamp(1.4rem,3vw,2rem)}
+section,article {padding:clamp(14px,2.4vw,26px);background:white;border:1px solid var(--line);border-radius:14px;min-width:0}
+section {margin:16px 0}
+article strong {color:var(--green);font-size:1.3rem}
+article strong.down {color:#994319}
+p,figcaption {color:var(--muted);font-size:.92rem;margin-top:6px;max-width:90ch}
+.scroll {overflow-x:auto;margin-top:12px}
+table {border-collapse:collapse;width:100%;font-size:.9rem}
+td,th {text-align:right;padding:10px 8px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child {text-align:left;padding-left:0;overflow-wrap:anywhere;min-width:185px}
+th {font-size:.78rem;color:var(--muted);font-weight:650}
+td:not(:first-child) {white-space:nowrap}
+tbody tr:last-child td {border-bottom:0}
+tbody tr:hover {background:#f6fafb}
+.comparisons td:first-child,.comparisons th:first-child {min-width:96px}
+.comparisons td:first-child {font-size:.81rem}
+.comparisons tr:last-child td {font-weight:650}
+.compact-label,.hint {display:none}
+.bars {display:flex;gap:3px;height:104px;align-items:end;border-bottom:1px solid var(--line);margin-top:18px}
+.bars span {height:var(--height);flex:1;background:#8ca7b8;border-radius:2px 2px 0 0}
+.bars .current {background:var(--green)}
+.intro {padding:18px 2px 0}
+.intro p {max-width:105ch}
+.tools {justify-content:start;align-items:end;margin:16px 0;font-size:.87rem;gap:12px}
+label {font-weight:600;display:grid;gap:4px;color:var(--muted)}
+label.grow {flex:1;min-width:min(210px,100%)}
+button,select,input {border:1px solid #8ba0a9;border-radius:7px;padding:9px;background:white;color:var(--ink);font:inherit;min-width:0;min-height:44px}
+select,button {cursor:pointer}
+button:disabled {opacity:.45;cursor:default}
+:focus-visible {outline:3px solid #0a7086;outline-offset:2px}
+@media(max-width:700px){.metrics {grid-template-columns:1fr 1fr}nav strong {width:100%}.bars{gap:1px}}
+@media screen and (max-width:950px){.hint {display:block}}
+@media screen and (max-width:520px){
+    .comparisons thead {position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+    .comparisons :is(table,tbody) {display:block}
+    .comparisons tr {display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+    .comparisons td {padding:0;border:0;text-align:left}
+    .comparisons td:first-child {grid-column:1 / -1}
+    .compact-label {display:block;font-size:.78rem;color:var(--muted);font-weight:500}
+}
+@media print {body{background:white;padding:0}header{print-color-adjust:exact}nav,#explore{display:none}section,article,tr{break-inside:avoid}.scroll{overflow:visible}td,th{font-size:8pt;padding:4px}}
+</style>
+</head>
+<body>
+<nav aria-label="Report"><strong>VitaminDWiki &nbsp; / &nbsp; Search Console</strong><a href="#trend">Trend</a><a href="#review">Priorities</a><a href="#explore">Explore</a></nav>
+<header>
+<div class="eyebrow">Private report &nbsp; · &nbsp; Google web search</div>
+<h1>Search performance</h1>
+<div>{{ span }} &nbsp; · &nbsp; {{ width }} days</div>
+<div class="metrics">
+<div>Clicks<b>{{ summary.clicks|number }}</b></div>
+<div>Impressions<b>{{ summary.impressions|number }}</b></div>
+<div>Click-through rate<b>{{ summary.ctr|number:2 }}{% if summary.ctr != None %}%{% endif %}</b></div>
+<div>Avg. position<b>{{ summary.position|number:2 }}</b></div>
+</div>
+</header>
+<div id="trend" class="comparisons">
+{% for comparison in comparisons %}
+<article>
+<div class="row"><h3>{{ comparison.days }}-day click change</h3><strong{% if comparison.declined %} class="down"{% endif %}>{{ comparison.change }}</strong></div>
+<div class="scroll" tabindex="0" role="region" aria-label="{{ comparison.days }} day comparison">
+<table><thead><tr><th>Period</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead>
+<tbody>{% for item in comparison.spans %}
+<tr><td>{{ item.label }}</td>
+<td><span class="compact-label" aria-hidden="true">Clicks</span>{{ item.metrics.clicks|number }}</td>
+<td><span class="compact-label" aria-hidden="true">Impressions</span>{{ item.metrics.impressions|number }}</td>
+<td><span class="compact-label" aria-hidden="true">CTR</span>{{ item.metrics.ctr|number:2 }}{% if item.metrics.ctr != None %}%{% endif %}</td>
+<td><span class="compact-label" aria-hidden="true">Position</span>{{ item.metrics.position|number:2 }}</td></tr>
+{% endfor %}</tbody></table>
+</div></article>
+{% empty %}<p>There are fewer than 56 days of history. Supply more days or choose a shorter comparison with --days.</p>{% endfor %}
+</div>
+{% if weeks %}
+<section>
+<div class="row"><h2>Weekly clicks</h2><div>{{ weekly_span }}</div></div>
+<figure>
+<div class="bars" aria-hidden="true">{% for week in weeks %}<span class="{% if week.recent %}current{% endif %}" style="--height:{{ week.height }}%" title="{{ week.label }} · {{ week.clicks|number }} clicks"></span>{% endfor %}</div>
+<figcaption>Each bar covers seven days ending on the same weekday as the latest export. Green bars fall entirely within the latest period.</figcaption>
+</figure>
+<details><summary>Weekly figures</summary><div class="scroll" tabindex="0" role="region" aria-label="Weekly figures">
+<table><thead><tr><th>Week</th><th>Clicks</th><th>Impressions</th></tr></thead>
+<tbody>{% for week in weeks reversed %}<tr><td>{{ week.label }}</td><td>{{ week.clicks|number }}</td><td>{{ week.impressions|number }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+{% endif %}
+<div id="review" class="intro">
+<div class="eyebrow">Investigation list &nbsp; / &nbsp; {{ width }} days</div>
+<h2>What to check first</h2>
+<p class="hint">Scroll sideways inside the tables to see more columns.</p>
+<p>All rows below cover {{ span }}. Search Console exports pages and queries separately. Verify the connection in Search Console before suggesting changes to Henry. Article labels come from URL paths and may differ from current titles.</p>
+{% if baseline %}<p><b>Earlier pace</b> uses {{ baseline }}, scaled to {{ width }} days and rounded. {% if nested %}For matching rows, the recent counts were subtracted from the longer export first. {% endif %}Earlier CTR uses the original counts. A dash means the data is missing, inconsistent or undefined.</p>
+{% else %}<p>Supply a second ZIP to compare individual rows with an earlier period.</p>{% endif %}
+</div>
+{% for title,description,rows in sections %}
+<section>
+<h2>{{ title }}</h2><p>{{ description }}</p>
+{% if rows %}
+<div class="scroll" tabindex="0" role="region" aria-label="{{ title }}">
+<table><thead><tr><th>{{ width }} days</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Avg. position</th>
+{% if baseline %}<th>Earlier clicks<br>at pace</th><th>Earlier impressions<br>at pace</th><th>Earlier CTR</th>{% endif %}</tr></thead>
+<tbody>{% for row in rows %}
+<tr><td>{% if row.url %}<a href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}</td>
+<td><b>{{ row.clicks|number }}</b></td><td>{{ row.impressions|number }}</td><td>{{ row.ctr|number:2 }}{% if row.ctr != None %}%{% endif %}</td><td>{{ row.position|number:2 }}</td>
+{% if baseline %}<td>{{ row.pace|number }}</td><td>{{ row.prior_impressions|number }}</td><td>{{ row.prior_ctr|number:2 }}{% if row.prior_ctr != None %}%{% endif %}</td>{% endif %}</tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>No matching rows in this export.</p>{% endif %}
+</section>
+{% endfor %}
+<section id="explore">
+<h2>Explore the export</h2>
+<p class="hint">Scroll sideways inside the table to see more columns.</p>
+<p>Showing the latest {{ width }} days. Search by a phrase, article name or URL path.</p>
+<div class="tools">
+<label>Table<select id="dataset"><option>Pages</option><option>Queries</option></select></label>
+<label class="grow">Find<input type="search" id="filter" autocomplete="off" spellcheck="false" placeholder="Search rows"></label>
+<label>Sort by<select id="sort"><option value="clicks">Most clicks</option><option value="impressions">Most impressions</option>
+<option value="ctr">Lowest CTR</option><option value="position">Best position</option>
+{% if baseline %}<option value="change">Largest click drop</option><option value="gain">Largest click gain</option>{% endif %}</select></label>
+<label>Min. impressions<input id="minimum" type="number" min="0" value="0" style="width:130px"></label>
+</div>
+<div class="row"><span role="status" id="status"></span><div><button id="back">Previous</button> <button id="next">Next</button></div></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Export results">
+<table><thead><tr><th>Page or query</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Avg. position</th>
+{% if baseline %}<th>Earlier clicks<br>at pace</th><th>Click change<br>vs pace</th><th>Earlier CTR</th>{% endif %}</tr></thead>
+<tbody id="results"></tbody></table></div>
+</section>
+<footer>
+<p>Daily coverage &nbsp; {{ history }}. Totals use Chart.csv. Page and query tables may be incomplete and their counts can differ from chart totals. CTR is clicks divided by impressions. Average position is weighted by impressions and is approximate. A lower position number is better.</p>
+<p>Use these thresholds to decide what to inspect. This report cannot attribute changes to a deployment or forecast traffic. Only opening article links leaves the local report.</p>
+</footer>
+{{ explorer|json_script:"export-data" }}
+<script>
+const data = JSON.parse(document.getElementById('export-data').textContent);
+const el = id => document.getElementById(id);
+const limit = 20;
+let offset = 0;
+function fmt(value, digits=0, unit='') {
+    if (value === null) return '—';
+    return value.toLocaleString('en-US', {minimumFractionDigits:digits, maximumFractionDigits:digits}) + unit;
+}
+function draw() {
+    const query = el('filter').value.trim().toLowerCase();
+    const order = el('sort').value;
+    const key = order === 'gain' ? 'change' : order;
+    const direction = ['ctr','position','change'].includes(order) ? 1 : -1;
+    const rows = data[el('dataset').value].filter(row =>
+        row.impressions >= Number(el('minimum').value) &&
+        (row.name + ' ' + (row.url || '')).toLowerCase().includes(query));
+    rows.sort((a,b) => (a[key] === null) - (b[key] === null) ||
+        direction * (a[key] - b[key]) || b.impressions - a.impressions);
+    const results = el('results');
+    results.replaceChildren();
+    for (const row of rows.slice(offset, offset + limit)) {
+        const tr = results.insertRow();
+        const cell = tr.insertCell();
+        if (row.url) {
+            const link = document.createElement('a');
+            link.href = row.url;
+            link.rel = 'noopener noreferrer';
+            link.target = '_blank';
+            link.textContent = row.name;
+            cell.append(link);
+        } else cell.textContent = row.name;
+        const values = [fmt(row.clicks),fmt(row.impressions),fmt(row.ctr,2,'%'),fmt(row.position,2)];
+        {% if baseline %}values.push(fmt(row.pace),fmt(row.change,1),fmt(row.prior_ctr,2,'%'));{% endif %}
+        for (const value of values) tr.insertCell().textContent = value;
+    }
+    el('status').textContent = rows.length ? (offset+1)+'–'+Math.min(offset+limit, rows.length)+' of '+fmt(rows.length) : 'No matching rows';
+    el('back').disabled = offset === 0;
+    el('next').disabled = offset + limit >= rows.length;
+}
+for (const element of document.querySelectorAll('input, select')) {
+    element.addEventListener('input', () => { offset = 0; draw(); });
+}
+el('back').onclick = () => { offset -= limit; draw(); };
+el('next').onclick = () => { offset += limit; draw(); };
+draw();
+</script>
+</body>
+</html>

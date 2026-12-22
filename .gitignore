@@ -10,9 +10,10 @@ logs/
 data.ms/*
 .DS_Store
 tmp/
-# Local traffic reports and Plausible downloads
+# Local traffic reports and analytics downloads
 docs/audience/
 Plausible export *.zip
+*Performance-on-Search*.zip
 # Symlinked agents config
 AGENTS.md
 # Symlinked claude compatibility stub
