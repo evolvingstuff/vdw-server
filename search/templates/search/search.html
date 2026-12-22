@@ -21,7 +21,7 @@
             <div class="search-results">
                 {% for result in results %}
                     <div class="search-result-item">
-                        <h3><a href="/pages/{{ result.slug }}/">{{ result.title }}</a></h3>
+                        <h2><a href="/pages/{{ result.slug }}/">{{ result.title }}</a></h2>
                         {% if result.description %}<div class="result-snippet">{{ result.description }}</div>{% endif %}
                         {% if result.updated %}<div class="result-date">Updated {{ result.updated|date:"F Y" }}</div>{% endif %}
                     </div>
@@ -51,45 +51,46 @@
 }
 
 .search-alt {
-    color: #1a73e8;
+    color: #165e99;
 }
 
-.search-result-item {
+.search-page-content .search-result-item {
     margin-bottom: 1.2em;
     padding-bottom: 1em;
     border-bottom: 1px solid #eee;
 }
 
-.search-result-item h3 {
+.search-page-content .search-result-item h2 {
+    font-size: 1.17em;
     margin: 0 0 0.5em 0;
 }
 
-.search-result-item h3 a {
-    color: #1a73e8;
+.search-page-content .search-result-item h2 a {
+    color: #165e99;
     text-decoration: none;
 }
 
-.search-result-item h3 a:hover {
+.search-page-content .search-result-item h2 a:hover {
     text-decoration: underline;
 }
 
-.result-snippet {
+.search-page-content .result-snippet {
     color: #444;
     line-height: 1.5;
     margin-bottom: 0.3em;
 }
 
 .result-date {
-    color: #888;
+    color: #666;
     font-size: 0.85em;
 }
 
-.no-results {
+.search-page-content .no-results {
     text-align: center;
     padding: 3em 0;
 }
 
-.no-results h2 {
+.search-page-content .no-results h2 {
     color: #666;
     margin-bottom: 1em;
 }

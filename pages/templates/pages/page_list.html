@@ -5,7 +5,7 @@
 {% block extra_css %}
 .compact-list { font-size: 12pt; list-style: none; padding-left: 0; }
 .compact-list li { margin: 2px 0; }
-.compact-list a { color: #3498db; text-decoration: none; }
+.compact-list a { color: #165e99; text-decoration: none; }
 .compact-list a:hover { text-decoration: underline; }
 {% endblock %}
 
@@ -21,42 +21,42 @@
 
 <!-- Pagination controls -->
 {% if pages.has_other_pages %}
-<div class="pagination-container">
+<nav class="pagination-container" aria-label="Article pages">
     <div class="pagination">
         <!-- First/Previous buttons -->
         {% if pages.has_previous %}
-            <a href="?page=1">« <span class="page-text">First</span></a>
-            <a href="?page={{ pages.previous_page_number }}">‹ <span class="page-text">Prev</span></a>
+            <a href="?page=1" aria-label="First page">« <span class="page-text">First</span></a>
+            <a href="?page={{ pages.previous_page_number }}" aria-label="Previous page">‹ <span class="page-text">Prev</span></a>
         {% else %}
-            <span class="disabled">« <span class="page-text">First</span></span>
-            <span class="disabled">‹ <span class="page-text">Prev</span></span>
+            <span class="disabled" aria-hidden="true">« <span class="page-text">First</span></span>
+            <span class="disabled" aria-hidden="true">‹ <span class="page-text">Prev</span></span>
         {% endif %}
         
         <!-- Page numbers -->
         {% for page_num in pages.paginator.page_range %}
             {% if page_num == pages.number %}
-                <span class="current-page">{{ page_num }}</span>
+                <span class="current-page" aria-current="page">{{ page_num }}</span>
             {% elif page_num >= pages.number|add:"-3" and page_num <= pages.number|add:"3" %}
-                <a href="?page={{ page_num }}">{{ page_num }}</a>
+                <a href="?page={{ page_num }}" class="page-number" aria-label="Page {{ page_num }}">{{ page_num }}</a>
             {% elif page_num == 1 or page_num == pages.paginator.num_pages %}
-                <a href="?page={{ page_num }}">{{ page_num }}</a>
+                <a href="?page={{ page_num }}" class="page-number" aria-label="Page {{ page_num }}">{{ page_num }}</a>
             {% elif page_num == pages.number|add:"-4" or page_num == pages.number|add:"4" %}
-                <span class="ellipsis">...</span>
+                <span class="ellipsis" aria-hidden="true">...</span>
             {% endif %}
         {% endfor %}
         
         <!-- Next/Last buttons -->
         {% if pages.has_next %}
-            <a href="?page={{ pages.next_page_number }}"><span class="page-text">Next</span> ›</a>
-            <a href="?page={{ pages.paginator.num_pages }}"><span class="page-text">Last</span> »</a>
+            <a href="?page={{ pages.next_page_number }}" aria-label="Next page"><span class="page-text">Next</span> ›</a>
+            <a href="?page={{ pages.paginator.num_pages }}" aria-label="Last page"><span class="page-text">Last</span> »</a>
         {% else %}
-            <span class="disabled"><span class="page-text">Next</span> ›</span>
-            <span class="disabled"><span class="page-text">Last</span> »</span>
+            <span class="disabled" aria-hidden="true"><span class="page-text">Next</span> ›</span>
+            <span class="disabled" aria-hidden="true"><span class="page-text">Last</span> »</span>
         {% endif %}
     </div>
     <div class="pagination-info">
         Showing page {{ pages.number }} of {{ pages.paginator.num_pages }} ({{ pages.paginator.count }} total pages)
     </div>
-</div>
+</nav>
 {% endif %}
 {% endblock %}

@@ -33,11 +33,12 @@
 	    <nav aria-label="Article contents" hidden id="post-toc" class="post-toc">
 	        <details>
 	            <summary>On this page</summary>
+	            <a class="skip-link" href="#vdw-article-body">Skip to article text</a>
 	            <ul id="toc-list"></ul>
 	        </details>
 	    </nav>
 
-	    <div class="markdown-content">
+	    <div id="vdw-article-body" tabindex="-1" class="markdown-content">
 	        {{ page.content_html|safe }}
 	    </div>
 
@@ -150,6 +151,8 @@
                 }
                 heading.id = id;
             }
+            // Follow the fragment with keyboard focus without adding extra Tab stops.
+            if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
 
             const li = document.createElement('li');
             if (Number(heading.tagName.slice(1)) > topLevel) li.className = 'toc-subheading';

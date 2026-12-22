@@ -1,11 +1,11 @@
 {% load static %}
-<div class="global-search-bar" id="global-search-bar">
+<header class="global-search-bar" id="global-search-bar">
     <!-- Left Navigation -->
-    <div class="nav-left">
+    <nav class="nav-left" aria-label="Main">
         <a href="{% url 'homepage' %}" class="nav-brand">
             <img 
                 src="{% static 'pages/images/logo.png' %}"
-                alt="VitaminDWiki logo"
+                alt="VitaminDWiki home"
                 class="nav-logo"
             />
         </a>
@@ -15,7 +15,7 @@
         <!-- <a href="{% url 'tag_list' %}" class="nav-link">All Tags</a> -->
         <a href="{% url 'tag_list' %}" class="nav-link">Topics<span class="nav-link-long">/Subjects</span></a>
         <a href="{% url 'recent_page_list' %}" class="nav-link"><span class="nav-link-long">Most </span>Recent</a>
-    </div>
+    </nav>
     
     <!-- Center Search -->
     <form class="search-container" role="search" action="{% url 'search_page' %}" method="get">
@@ -51,7 +51,7 @@
     <div class="nav-right">
         <a href="/admin/" class="nav-link">Admin</a>
     </div>
-</div>
+</header>
 
 <style>
 .global-search-bar {
@@ -95,8 +95,15 @@
     width: auto;
 }
 
+.nav-brand, .nav-link {
+    min-width: 44px;
+    min-height: 44px;
+}
+
 .nav-link {
-    color: #3498db;
+    display: block;
+    align-content: center;
+    color: #165e99;
     text-decoration: none;
     font-size: 14px;
     white-space: nowrap;
@@ -104,7 +111,7 @@
 }
 
 .nav-link:hover {
-    color: #2580d0;
+    color: #124f80;
     text-decoration: underline;
 }
 
@@ -133,15 +140,15 @@
     width: 100%;
     padding: 12px 48px 12px 16px;
     font-size: 16px;
-    border: 2px solid #e1e5e9;
+    min-height: 44px;
+    border: 2px solid #788897;
     border-radius: 8px;
     box-sizing: border-box;
-    outline: none;
     transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 #global-search-input:focus {
-    border-color: #007bff;
+    border-color: #165e99;
     box-shadow: 0 0 0 3px rgba(0,123,255,0.1);
 }
 
@@ -155,7 +162,7 @@
     border-radius: 999px;
     border: 1px solid #cfd8e3;
     background: #f8fbff;
-    color: #1a73e8;
+    color: #165e99;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -166,10 +173,17 @@
     transition: background-color 0.2s, border-color 0.2s, color 0.2s;
 }
 
+/* Extend the hit area inside the field's reserved right padding. */
+.search-help-link::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+}
+
 .search-help-link:hover,
 .search-help-link:focus-visible {
     background: #e8f1ff;
-    border-color: #1a73e8;
+    border-color: #165e99;
     color: #1558b0;
 }
 
@@ -212,6 +226,7 @@
 }
 
 .search-result-item {
+    min-height: 44px;
     padding: 12px 16px;
     border-bottom: 1px solid #f0f0f0;
     cursor: pointer;
@@ -233,7 +248,7 @@
 
 .result-title {
     font-weight: 600;
-    color: #1a73e8;
+    color: #165e99;
     margin-bottom: 4px;
     font-size: 14px;
 }
@@ -245,11 +260,11 @@
 }
 
 .search-dropdown.title-only .search-result-item {
-    padding: 8px 14px;
+    padding: 10px 14px;
 }
 
 .search-dropdown.title-only .result-title {
-    font-size: 13px;
+    font-size: 14px;
     margin-bottom: 0;
 }
 
@@ -272,7 +287,7 @@
 }
 
 .view-all-link {
-    color: #1a73e8;
+    color: #165e99;
     text-decoration: none;
     font-weight: 600;
     font-size: 14px;
@@ -334,15 +349,17 @@ body {
 
     #global-search-input {
         font-size: 16px; /* Prevents zoom on iOS */
-        padding: 10px 42px 10px 12px;
+        padding: 10px 48px 10px 12px;
     }
 }
 
 /* Phones (either way up): while searching, give the results the room the links and
    scroll buttons would take */
 @media (max-width: 860px), (max-height: 500px) {
-    .global-search-bar.searching .nav-left,
-    .global-search-bar.searching .nav-right,
+    /* Keep links in the Tab order until results open. Tab closes results
+       before the browser chooses the next or previous control. */
+    .global-search-bar:has(.search-dropdown.show) .nav-left,
+    .global-search-bar:has(.search-dropdown.show) .nav-right,
     body.global-searching .scroll-controls {
         display: none;
     }

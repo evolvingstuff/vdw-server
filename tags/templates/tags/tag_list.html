@@ -7,18 +7,18 @@
 
 {% block extra_css %}
 .topics-intro { color: #555; margin: 0 0 1em 0; }
-.topic-search { width: 100%; font-size: 1.05em; padding: 10px 12px; border: 1px solid #ccd; border-radius: 8px; box-sizing: border-box; }
+.topic-search { width: 100%; min-height: 44px; font-size: 1.05em; padding: 10px 12px; border: 1px solid #788897; border-radius: 8px; box-sizing: border-box; }
 .topic-toolbar { display: flex; flex-wrap: wrap; gap: 0.75em; align-items: center; margin: 0.75em 0; font-size: 0.95em; color: #555; }
-.topic-toolbar button { background: none; border: none; color: #3498db; cursor: pointer; padding: 0; font: inherit; }
+.topic-toolbar button { background: none; border: none; color: #165e99; cursor: pointer; padding: 0; font: inherit; min-height: 44px; min-width: 44px; }
 .topic-toolbar button.active { color: #333; font-weight: 600; cursor: default; }
 .topic-selection { display: none; background: #eef6fd; border: 1px solid #c9e1f6; border-radius: 8px; padding: 0.75em 1em; margin: 0.75em 0; }
 .topic-selection.visible { display: block; }
-.topic-chip { display: inline-block; background: #3498db; color: #fff; border-radius: 14px; padding: 2px 10px; margin: 2px 4px 2px 0; font-size: 0.9em; }
-.topic-chip button { background: none; border: none; color: #fff; cursor: pointer; margin-left: 4px; font-size: 1em; padding: 0; }
-.topic-selection .show-selected { display: inline-block; margin-top: 0.5em; font-weight: 600; color: #1d6fa5; }
+.topic-chip { display: inline-flex; align-items: center; max-width: 100%; background: #165e99; color: #fff; border-radius: 14px; padding-left: 12px; margin: 2px 4px 2px 0; font-size: 0.9em; overflow-wrap: anywhere; }
+.topic-chip button { background: none; border: none; color: #fff; cursor: pointer; min-width: 44px; min-height: 44px; font-size: 1.4em; padding: 0; border-radius: 12px; }
+.topic-selection .show-selected { display: inline-block; margin-top: 0.5em; font-weight: 600; color: #165e99; }
 .topic-table { width: 100%; max-width: 620px; border-collapse: collapse; }
 .topic-table th { text-align: left; font-size: 0.85em; color: #666; border-bottom: 1px solid #ddd; padding: 6px 8px; }
-.topic-table td { padding: 5px 8px; border-bottom: 1px solid #f0f0f0; }
+.topic-table td { height: 44px; padding: 0 8px; border-bottom: 1px solid #f0f0f0; }
 .topic-table tbody tr { background: #fff; }
 .topic-table tbody tr:nth-child(even) { background: #eaeff4; }
 .topic-table tr.topic-row { cursor: pointer; }
@@ -31,10 +31,15 @@
 .topic-table th.count { text-align: right; }
 .topic-table td.check { width: 1.5em; }
 .topic-table td.view { width: 4em; text-align: right; }
-.topic-table td.view a { color: #3498db; text-decoration: none; white-space: nowrap; }
+.topic-table td.check input { width: 24px; height: 24px; margin: 0; vertical-align: middle; cursor: inherit; }
+.topic-table td.view a { display: inline-block; line-height: 44px; color: #124f80; white-space: nowrap; }
+@media (max-width: 480px) {
+    .topic-table :is(th, td) { padding-inline: 4px; }
+    .topic-table td.count { white-space: normal; font-size: 0.9em; }
+}
 .topic-more { margin: 1em 0; }
-.topic-more button { background: #f4f6f8; border: 1px solid #dde2e6; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-.topic-empty { color: #777; padding: 1em 0; }
+.topic-more button { background: #f4f6f8; border: 1px solid #dde2e6; border-radius: 6px; padding: 6px 12px; min-height: 44px; cursor: pointer; }
+.topic-empty { color: #666; padding: 1em 0; }
 {% endblock %}
 
 {% block content %}
@@ -48,16 +53,16 @@
 <input type="search" id="topic-search" class="topic-search" placeholder="Find topics, e.g. bone, magnesium, tuberculosis receptor"
        autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Find topics">
 
-<div class="topic-selection" id="topic-selection" aria-live="polite">
+<div class="topic-selection" id="topic-selection">
     <div id="topic-chips"></div>
-    <a href="#" class="show-selected" id="show-selected"></a>
+    <a href="#" class="show-selected" id="show-selected" aria-live="polite"></a>
 </div>
 
 <div class="topic-toolbar">
-    <span id="topic-status"></span>
+    <span id="topic-status" role="status"></span>
     <span>Sort:</span>
-    <button type="button" data-sort="count" class="active">Most pages</button>
-    <button type="button" data-sort="name">A–Z</button>
+    <button type="button" data-sort="count" class="active" aria-pressed="true">Most pages</button>
+    <button type="button" data-sort="name" aria-pressed="false">A–Z</button>
 </div>
 
 <table class="topic-table">
@@ -134,6 +139,9 @@
     }
 
     function render() {
+        // The count response may arrive after the reader has moved to another control.
+        const active = document.activeElement;
+        const restoreFocus = rowsEl.contains(active) || chipsEl.contains(active);
         const tokens = words(searchInput.value);
         let list = TOPICS.filter(t => matches(t, tokens));
         list.sort(sortMode === 'name'
@@ -157,6 +165,7 @@
             const check = document.createElement('td');
             check.className = 'check';
             const box = document.createElement('input');
+            box.id = 'topic-check-' + topic.slug;
             box.type = 'checkbox';
             box.checked = isSelected;
             box.disabled = noOverlap;
@@ -179,10 +188,12 @@
             const view = document.createElement('td');
             view.className = 'view';
             const link = document.createElement('a');
+            link.id = 'topic-view-' + topic.slug;
             const slugs = isSelected ? selected : [...selected, topic.slug];
             link.href = topicUrl(slugs.length ? slugs : [topic.slug]);
             link.textContent = 'View →';
             link.title = slugs.length > 1 ? 'Pages with all of: ' + slugs.map(s => bySlug.get(s).name).join(' + ') : 'Pages about ' + topic.name;
+            link.setAttribute('aria-label', 'View ' + link.title);
             link.addEventListener('click', e => e.stopPropagation());
             if (!noOverlap) view.appendChild(link);
 
@@ -206,6 +217,14 @@
                 ? `${list.length} matching topic${list.length === 1 ? '' : 's'}`
                 : `${list.length} topics`;
         renderSelection();
+        if (restoreFocus) {
+            const replacement = document.getElementById(active.id);
+            const target = replacement && !replacement.disabled ? replacement :
+                chipsEl.querySelector('button') || document.querySelector('.topic-toolbar button.active');
+            target.focus();
+        } else if (active === moreButton && !limited) {
+            rowsEl.rows[INITIAL_ROWS]?.querySelector('input').focus();
+        }
     }
 
     function renderSelection() {
@@ -215,6 +234,7 @@
             chip.className = 'topic-chip';
             chip.textContent = bySlug.get(slug).name;
             const remove = document.createElement('button');
+            remove.id = 'topic-remove-' + slug;
             remove.type = 'button';
             remove.textContent = '×';
             remove.setAttribute('aria-label', 'Remove ' + bySlug.get(slug).name);
@@ -224,8 +244,12 @@
         }));
         if (selected.length) {
             const names = selected.map(s => bySlug.get(s).name).join(' + ');
-            const total = comboCounts ? comboTotal : bySlug.get(selected[0]).count;
             showSelectedEl.href = topicUrl(selected);
+            if (!comboCounts && selected.length > 1) {
+                showSelectedEl.textContent = `Show pages with all of: ${names} →`;
+                return;
+            }
+            const total = comboCounts ? comboTotal : bySlug.get(selected[0]).count;
             showSelectedEl.textContent = `Show the ${fmt(total)} page${total === 1 ? '' : 's'} with ${selected.length > 1 ? 'all of: ' : ''}${names} →`;
         }
     }
@@ -244,13 +268,12 @@
     }
 
     function refreshCounts() {
+        const requestId = ++countsRequest;
+        comboCounts = null;
+        render();  // show the new selection immediately; counts follow
         if (!selected.length) {
-            comboCounts = null;
-            render();
             return;
         }
-        const requestId = ++countsRequest;
-        render();  // show the new selection immediately; counts follow
         fetch(COUNTS_URL + '?tags=' + encodeURIComponent(selected.join(',')))
             .then(r => r.ok ? r.json() : Promise.reject(r.status))
             .then(data => {
@@ -271,15 +294,17 @@
     document.querySelectorAll('.topic-toolbar [data-sort]').forEach(button => {
         button.addEventListener('click', () => {
             sortMode = button.dataset.sort;
-            document.querySelectorAll('.topic-toolbar [data-sort]').forEach(b => b.classList.toggle('active', b === button));
+            document.querySelectorAll('.topic-toolbar [data-sort]').forEach(b => {
+                b.classList.toggle('active', b === button);
+                b.setAttribute('aria-pressed', String(b === button));
+            });
             render();
         });
     });
 
     const initial = new URL(window.location.href).searchParams.get('selected');
-    selected = (initial || '').split(',').filter(slug => bySlug.has(slug));
+    selected = [...new Set((initial || '').split(',').filter(slug => bySlug.has(slug)))];
     refreshCounts();
-    if (window.matchMedia('(min-width: 769px)').matches) searchInput.focus();  // no keyboard pop-up on phones
 })();
 </script>
 {% endblock %}

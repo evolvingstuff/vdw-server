@@ -42,6 +42,29 @@
             width: 100%;
         }
 
+        @media screen {
+            :focus-visible {
+                outline: 3px solid #124f80;
+                outline-offset: 2px;
+                box-shadow: 0 0 0 2px white;
+            }
+
+            .skip-link {
+                position: fixed;
+                top: 8px;
+                left: 8px;
+                z-index: 1200;
+                transform: translateY(-150%);
+                padding: 10px 16px;
+                background: white;
+                color: #165e99;
+                border-radius: 6px;
+                font-weight: 600;
+            }
+
+            .skip-link:focus { transform: none; }
+        }
+
         .header {
             border-bottom: 1px solid #eee;
             margin-bottom: 2em;
@@ -54,7 +77,7 @@
         }
         
         .header nav a {
-            color: #3498db;
+            color: #165e99;
             text-decoration: none;
             margin-right: 1em;
         }
@@ -86,7 +109,7 @@
         }
         
         .post-list h2 a {
-            color: #3498db;
+            color: #165e99;
             text-decoration: none;
         }
         
@@ -109,7 +132,7 @@
         }
 
         .visited-links-note a {
-            color: #3498db;
+            color: #165e99;
         }
         
         .tags {
@@ -151,37 +174,41 @@
 
         .pagination {
             display: inline-flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 100%;
             align-items: center;
-            gap: 8px;
+            gap: 4px;
             margin-bottom: 15px;
         }
 
         .pagination a,
         .pagination .current-page {
             display: inline-block;
-            padding: 8px 12px;
+            padding: 10px 6px;
             text-decoration: none;
             border: 1px solid #e1e5e9;
             border-radius: 6px;
-            color: #3498db;
+            color: #165e99;
             background: white;
             font-size: 14px;
             font-weight: 500;
             transition: all 0.2s ease;
-            min-width: 40px;
+            min-width: 44px;
+            min-height: 44px;
             text-align: center;
         }
 
         .pagination a:hover {
             background: #f8f9fa;
-            border-color: #3498db;
-            color: #2980b9;
+            border-color: #165e99;
+            color: #124f80;
         }
 
         .pagination .current-page {
-            background: #3498db;
+            background: #165e99;
             color: white;
-            border-color: #3498db;
+            border-color: #165e99;
             cursor: default;
         }
 
@@ -213,20 +240,13 @@
 
         /* Mobile responsive pagination */
         @media (max-width: 768px) {
-            .pagination {
-                gap: 4px;
-            }
-            
-            .pagination a,
-            .pagination .current-page {
-                padding: 6px 8px;
-                font-size: 13px;
-                min-width: 32px;
-            }
-            
             .pagination .page-text {
                 display: none;
             }
+        }
+
+        @media (max-width: 650px) {
+            .pagination .page-number, .pagination .ellipsis { display: none; }
         }
 
         .post-toc {
@@ -250,7 +270,7 @@
             overflow-wrap: anywhere;
         }
 
-        .post-toc a {
+        .post-toc li a {
             display: block;
             padding: 5px 0;
             color: #165e99;
@@ -266,7 +286,7 @@
         }
 
         /* Keep bookmarks and keyboard focus clear of the fixed search bar. */
-        main :where([id], a, button, summary, input) {
+        main, main :where([id], a, button, summary, input) {
             scroll-margin-top: calc(var(--global-search-bar-height, 63px) + 12px);
         }
 
@@ -288,7 +308,7 @@
             border-radius: 999px;
             width: 48px;
             height: 48px;
-            background: rgba(52, 152, 219, 0.9);
+            background: #165e99;
             color: #fff;
             font-size: 20px;
             cursor: pointer;
@@ -298,9 +318,8 @@
 
         .scroll-button:hover,
         .scroll-button:focus-visible {
-            background: #2980b9;
+            background: #124f80;
             transform: translateY(-1px);
-            outline: none;
         }
 
         .scroll-button:active {
@@ -387,7 +406,7 @@
                 font-size: 1rem;
             }
 
-            .post-toc a {
+            .post-toc li a {
                 padding-block: 11px;
                 border-top: 1px solid #d9e4ee;
             }
@@ -510,6 +529,7 @@
                 padding: 0 !important;
             }
 
+            .skip-link,
             .global-search-bar,
             .reading-tools,
             .page-return-nav,
@@ -532,7 +552,7 @@
                 break-after: avoid-page;
             }
 
-            .post-toc a {
+            .post-toc li a {
                 padding: 2pt 0;
                 border: 0;
                 color: #000 !important;
@@ -650,14 +670,15 @@
     </style>
 </head>
 <body>
+    <a class="skip-link" href="#vdw-main">Skip to main content</a>
     <!-- Global Search Bar with Integrated Navigation -->
     {% include 'components/global_search_bar.html' %}
     
     <!-- Main Content -->
-    <main>
+    <main id="vdw-main" tabindex="-1">
         {% block content %}
         {% endblock %}
-        <p class="visited-links-note">Links you have already opened turn purple. <a href="/reset-visited-links/">How to reset them</a></p>
+        <p class="visited-links-note" tabindex="-1">Links you have already opened turn purple. <a href="/reset-visited-links/">How to reset them</a></p>
     </main>
 
     <div class="reading-tools">
@@ -714,13 +735,15 @@
         }
 
         if (scrollToTopButton) {
-            scrollToTopButton.addEventListener('click', function() {
+            scrollToTopButton.addEventListener('click', function(event) {
+                if (event.detail === 0) document.querySelector('main').focus({ preventScroll: true });
                 smoothScroll({ top: 0 });
             });
         }
 
         if (scrollToBottomButton) {
-            scrollToBottomButton.addEventListener('click', function() {
+            scrollToBottomButton.addEventListener('click', function(event) {
+                if (event.detail === 0) document.querySelector('.visited-links-note').focus({ preventScroll: true });
                 const bottomTarget = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
                 smoothScroll({ top: bottomTarget });
             });
