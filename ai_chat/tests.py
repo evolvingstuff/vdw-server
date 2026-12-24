@@ -75,7 +75,7 @@ class ChatSubdomainTests(ChatTestCase):
         self.assertEqual(config['embed_origins'], ['https://wiki.example.com'])
         self.assertEqual(
             [tool['name'] for tool in config['tools']],
-            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages'],
+            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages', 'preview_pages'],
         )
         self.assertEqual(config['tools'][0]['parameters']['required'], ['query'])
         self.assertIn('Answer from VitaminDWiki pages first', config['instructions'])  # the default strictness

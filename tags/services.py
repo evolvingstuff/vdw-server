@@ -172,12 +172,22 @@ class TopicIndex:
         """Every published page, newest first."""
         return sorted(self.recent_rank, key=self.recent_rank.__getitem__)
 
-    def topics_matching(self, text: str) -> List[TopicCount]:
+    def topics_matching(self, text: str, *, exclude_page_ids: FrozenSet[int] = frozenset()) -> List[TopicCount]:
         """Topics whose name contains text (any case): exact name, then names starting with
         it, then a word starting with it, then the rest; within each, most pages first."""
+        counts = self.topic_counts
+        if exclude_page_ids:
+            # Re-rank before matching and pagination. Leave the browser's cached counts intact.
+            counts = []
+            for topic in self.topic_counts:
+                ids = self.tag_pages[self.tag_id_by_slug[topic.slug]]
+                count = topic.count - len(ids & exclude_page_ids)
+                if count:
+                    counts.append(TopicCount(topic.name, topic.slug, count))
+            counts.sort(key=lambda c: (-c.count, c.name))
         needle = text.strip().casefold()
         if not needle:
-            return list(self.topic_counts)
+            return list(counts)
 
         def closeness(name: str) -> int:
             name = name.casefold()
@@ -189,7 +199,7 @@ class TopicIndex:
                 return 2
             return 3
 
-        matches = [c for c in self.topic_counts if needle in c.name.casefold()]
+        matches = [c for c in counts if needle in c.name.casefold()]
         # topic_counts is already most-pages-first, and sorted() keeps that order within a group.
         return sorted(matches, key=lambda c: closeness(c.name))
 

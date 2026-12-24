@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 import time
@@ -594,7 +595,7 @@ def search_titles_by_relevance(query: str, limit: int = 20) -> list[dict]:
     return results.get('hits', [])
 
 
-def search_pages(query: str, limit: int = 20, offset: int = 0):
+def search_pages(query: str, limit: int = 20, offset: int = 0, *, excluded_tag=None):
     """Search pages and return MeiliSearch results."""
     if not query.strip():
         return {'hits': [], 'query': query, 'totalHits': 0, 'limit': limit, 'offset': offset}
@@ -639,6 +640,9 @@ def search_pages(query: str, limit: int = 20, offset: int = 0):
         'attributesToRetrieve': attributes_to_retrieve,
         'attributesToHighlight': attributes_to_highlight,
     }
+    if excluded_tag is not None:
+        # Both the main and title/topic searches use this filter, including their hit estimates.
+        search_payload['filter'] += ' AND tags != ' + json.dumps(excluded_tag.name, ensure_ascii=False)
     if include_content:
         search_payload['cropLength'] = 150
         search_payload['attributesToCrop'] = attributes_to_crop
@@ -683,9 +687,15 @@ def search_pages(query: str, limit: int = 20, offset: int = 0):
                 hit for hit in sorted_hits if hit.get('id') not in overview_ids
             ]
 
+    total_hits = extract_total_hits(results)
+    if excluded_tag is not None:
+        # The overview fallback bypasses MeiliSearch, and the index can lag an editor's change.
+        hidden = set(Page.derived_tags.through.objects.filter(tag=excluded_tag).values_list('page_id', flat=True))
+        if total_hits is not None:
+            total_hits = max(0, total_hits - sum(hit['id'] in hidden for hit in results['hits']))
+        sorted_hits = [hit for hit in sorted_hits if hit['id'] not in hidden]
     results['hits'] = sorted_hits[offset : offset + limit]
 
-    total_hits = extract_total_hits(results)
     if total_hits is not None:
         results['totalHits'] = total_hits
 

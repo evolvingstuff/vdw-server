@@ -48,6 +48,8 @@ UNSUPPORTED_PROTOCOL_VERSION = -32022
 
 RESULT_TTL_MS = 3600000  # tool list and server description change only with a deploy
 FETCH_CHARS = 40000  # under Claude's ~150,000-character limit even with the JSON copy
+PREVIEW_PAGES = 10
+PREVIEW_CHARS = 4000
 SEARCH_RESULTS = 25
 LIST_RESULTS = 50  # topic and recent lists
 COMPACT_TEXT_BUDGET = 140_000  # Include JSON escaping, leaving room for the RPC envelope.
@@ -76,7 +78,7 @@ PAGE_TYPES_TEXT = (
 
 def instructions() -> str:
     """How to use the wiki well; the first 512 characters carry the essentials."""
-    pages = len(get_topic_index().pages) // 100 * 100
+    pages = len(get_topic_index().pages.keys() - queries.review_page_ids()) // 100 * 100
     return (
         f"VitaminDWiki (vitamindwiki.com) is a curated collection of vitamin D research: {pages:,}+ pages, "
         "most summarizing one published study, plus overviews of health topics. Answer from these pages and "
@@ -86,7 +88,9 @@ def instructions() -> str:
         "- search matches words, not meanings: use short key words and try synonyms (e.g. COVID, coronavirus).\n"
         "- Every page has topics. find_topics gives topic slugs; topic_pages lists a topic's pages, and with "
         "several slugs only pages on all of them (e.g. pregnancy + asthma). sort=recent shows the latest research.\n"
-        "- fetch a page before quoting its numbers. Long pages continue with continue_page.\n"
+        "- Listings contain titles, not article text. Preview selected articles with preview_pages. "
+        "Fetch a page before quoting its numbers. Long pages continue with continue_page. "
+        "Linked PDFs are separate documents. Don't claim to have read one from its link.\n"
         f"- {PAGE_TYPES_TEXT}\n\n"
         "Dosing questions: report what the wiki's pages say, with links, and do not give anyone a personal dose. "
         "If the person mentions kidney disease, high blood calcium, sarcoidosis or medications, say clearly that "
@@ -159,13 +163,14 @@ TOOLS = [
         'title': 'Find VitaminDWiki topics',
         'description': (
             'Find topics by name, closest match first, with how many pages each has. Use the slugs with '
-            'topic_pages. With no query, lists the biggest topics.'
+            'topic_pages. Omit query and set limit=1000 to browse all topics, largest first.' + MORE
         ),
         'inputSchema': {
             'type': 'object',
             'properties': {
                 'query': _string('Part of a topic name, e.g. "pregnan" or "autism".'),
-                'limit': _integer('How many topics to return.', 1, queries.MAX_TOPICS_LIMIT, 20),
+                'limit': _integer('How many topics to return.', 1, queries.MAX_MCP_LIST_LIMIT, 20),
+                'offset': _integer('How many topics to skip.', 0, 100000, 0),
             },
             'additionalProperties': False,
         },
@@ -177,9 +182,9 @@ TOOLS = [
             'List the pages that have every given topic: one topic for everything on it, several for pages on '
             'all of them (e.g. ["pregnancy", "asthma"]). sort "important" puts summaries, overviews, details pages, meta-analyses and RCTs '
             f'first; "recent" puts the newest first. Returns {LIST_RESULTS} pages by default. '
-            f'For a full topic inventory request limit={queries.MAX_COMPACT_TOPIC_LIMIT}. '
-            f'Limits above {queries.MAX_LIST_LIMIT} return compact JSON text with id and title only. '
-            'Use fetch(id) for the URL and details. Long titles can reduce the batch size.' + MORE
+            f'For a full topic inventory request limit={queries.MAX_MCP_LIST_LIMIT}. '
+            f'Above {queries.MAX_LIST_LIMIT}, the default is id and title only. Set detail="full" to include '
+            'slug, URL, type and update date instead. Larger records can reduce the batch size.' + MORE
         ),
         'inputSchema': {
             'type': 'object',
@@ -192,7 +197,8 @@ TOOLS = [
                     'description': 'Topic slugs from find_topics.',
                 },
                 'sort': {'type': 'string', 'enum': list(queries.SORTS), 'default': 'important'},
-                'limit': _integer('Maximum pages to return.', 1, queries.MAX_COMPACT_TOPIC_LIMIT, LIST_RESULTS),
+                'detail': _string('Use full for metadata at any limit.', enum=['auto', 'full'], default='auto'),
+                'limit': _integer('Maximum pages to return.', 1, queries.MAX_MCP_LIST_LIMIT, LIST_RESULTS),
                 'offset': _integer('How many pages to skip, to see more.', 0, 100000, 0),
             },
             'required': ['topics'],
@@ -209,6 +215,25 @@ TOOLS = [
                 'limit': _integer('How many pages to return.', 1, queries.MAX_LIST_LIMIT, LIST_RESULTS),
                 'offset': _integer('How many pages to skip, to see more.', 0, 100000, 0),
             },
+            'additionalProperties': False,
+        },
+    },
+    {
+        'name': 'preview_pages',
+        'title': 'Preview several VitaminDWiki articles',
+        'description': (
+            f'Read the first {PREVIEW_CHARS:,} characters of up to {PREVIEW_PAGES} selected pages in order. '
+            'For longer articles, pass id and metadata.next_start as start to continue_page. '
+            'If next_offset is set, repeat with the same ids and offset=next_offset.'
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'ids': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': PREVIEW_PAGES,
+                        'description': 'Page slugs or compact page ids.'},
+                'offset': _integer('How many entries in ids to skip.', 0, PREVIEW_PAGES, 0),
+            },
+            'required': ['ids'],
             'additionalProperties': False,
         },
     },
@@ -274,32 +299,48 @@ def _search_result(found: dict) -> dict:
     }
 
 
+def _preview_pages(arguments: dict) -> dict:
+    ids = arguments['ids']
+    queries.check_range('number of ids', len(ids), 1, PREVIEW_PAGES)
+    offset = queries.check_range('offset', arguments.get('offset', 0), 0, len(ids))
+    rows = []
+    for ref in ids[offset:]:
+        try:
+            rows.append(_fetch_result(queries.page(ref, max_chars=PREVIEW_CHARS)))
+        except ApiError:
+            rows.append({'error': 'Page unavailable.'})
+    return {'total': len(ids), 'offset': offset, 'results': rows}
+
+
 TOOL_HANDLERS: Dict[str, Callable[[dict], dict]] = {
     'search': lambda a: _search_result(
         queries.search(a['query'], limit=a.get('limit', SEARCH_RESULTS), offset=a.get('offset', 0))
     ),
     'fetch': lambda a: _fetch_result(queries.page(a['id'], max_chars=FETCH_CHARS)),
     'continue_page': lambda a: _fetch_result(queries.page(a['id'], start=a['start'], max_chars=FETCH_CHARS)),
-    'find_topics': lambda a: queries.topics(a.get('query', ''), limit=a.get('limit', 20)),
+    'find_topics': lambda a: queries.topics(a.get('query', ''), limit=a.get('limit', 20),
+                                           offset=a.get('offset', 0), mcp=True),
     'topic_pages': lambda a: queries.topic_pages(
         a['topics'], sort=a.get('sort', 'important'),
         limit=a.get('limit', LIST_RESULTS), offset=a.get('offset', 0),
-        compact=a.get('limit', LIST_RESULTS) > queries.MAX_LIST_LIMIT,
+        mcp=True, compact=a.get('limit', LIST_RESULTS) > queries.MAX_LIST_LIMIT and a.get('detail') != 'full',
     ),
     'recent_pages': lambda a: queries.recent(limit=a.get('limit', LIST_RESULTS), offset=a.get('offset', 0)),
+    'preview_pages': _preview_pages,
 }
 
 
-def _compact_topic_text(listing: dict) -> str:
-    """Keep whole titles and advance only past the rows actually included."""
+def _compact_list_text(listing: dict) -> str:
+    """Keep whole records and advance only past the rows actually included."""
     rows = listing['results']
     meta = {k: v for k, v in listing.items() if k not in ('results', 'next_offset')}
 
     def encode(count):
-        page = dict(meta, results=rows[:count])
+        page = dict(meta)
         end = listing['offset'] + count
         if count and end < listing['total']:
             page['next_offset'] = end
+        page['results'] = rows[:count]
         return json.dumps(page, ensure_ascii=False, separators=(',', ':'))
 
     text = encode(len(rows))
@@ -314,7 +355,7 @@ def _compact_topic_text(listing: dict) -> str:
         else:
             high = mid
     if not low:
-        raise ApiError('This entry exceeds the compact response budget. Try limit=1.')
+        raise ApiError('This entry exceeds the response budget. Request it separately.')
     return encode(low)
 
 
@@ -327,9 +368,11 @@ def call_tool(params: dict) -> dict:
     try:
         arguments = _check_arguments(tool, params.get('arguments') or {})
         structured = TOOL_HANDLERS[name](arguments)
-        if name == 'topic_pages' and arguments.get('limit', LIST_RESULTS) > queries.MAX_LIST_LIMIT:
+        if (name == 'preview_pages'
+                or (name == 'topic_pages' and arguments.get('limit', 0) > queries.MAX_LIST_LIMIT)
+                or (name == 'find_topics' and arguments.get('limit', 0) > queries.MAX_TOPICS_LIMIT)):
             # Send one copy. Text works with both MCP protocol versions and the on-page chat.
-            return {'content': [{'type': 'text', 'text': _compact_topic_text(structured)}], 'isError': False}
+            return {'content': [{'type': 'text', 'text': _compact_list_text(structured)}], 'isError': False}
     except ApiError as exc:
         return {'content': [{'type': 'text', 'text': str(exc)}], 'isError': True}
     return {

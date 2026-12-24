@@ -171,7 +171,7 @@ class WikiApiTests(TestCase):
         }
         with patch('wiki_api.queries.search_pages', return_value=hits) as search_pages:
             response, data = self._get('/api/search/?q=bone&limit=5&offset=10')
-        search_pages.assert_called_once_with('bone', limit=5, offset=10)
+        search_pages.assert_called_once_with('bone', limit=5, offset=10, excluded_tag=None)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(data['total'], 41)
         self.assertEqual(data['results'], [{

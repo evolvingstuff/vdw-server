@@ -32,6 +32,8 @@ from search.search import (
 from tags.models import Tag
 from tags.services import TopicPage, get_topic_index
 
+from .legacy import clean_imports
+
 logger = logging.getLogger(__name__)
 
 # Page types, most important first; the same buckets that order search and topic pages.
@@ -51,8 +53,9 @@ OTHER_PAGE_TYPE = 'page'
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 50  # search
 MAX_LIST_LIMIT = 200  # topic and recent lists (small items, no search cost)
-MAX_COMPACT_TOPIC_LIMIT = 1000
+MAX_MCP_LIST_LIMIT = 1000
 MAX_TOPICS_LIMIT = 100
+REVIEW_TAG = 'z-delete-page'
 MAX_SEARCH_DEPTH = 1000  # search can't page past its first 1,000 hits
 DEFAULT_PAGE_CHARS = 15000  # about 4,000 tokens
 MAX_PAGE_CHARS = 60000
@@ -120,6 +123,12 @@ def _next_offset(offset: int, count: int, total: int) -> dict:
     return {'next_offset': offset + count} if count and offset + count < total else {}
 
 
+def review_page_ids() -> frozenset[int]:
+    """Read the live membership even when the public topic index is awaiting a refresh."""
+    links = Page.derived_tags.through.objects.filter(tag__slug=REVIEW_TAG)
+    return frozenset(links.values_list('page_id', flat=True))
+
+
 def search(query: str, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
     """Pages matching words in their title or text, most important first."""
     query = (query or '').strip()
@@ -128,7 +137,8 @@ def search(query: str, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
     check_range('limit', limit, 1, MAX_LIMIT)
     check_range('offset', offset, 0, MAX_SEARCH_DEPTH - limit)
     try:
-        results = search_pages(query, limit=limit, offset=offset)
+        excluded = Tag.objects.filter(slug=REVIEW_TAG).first()
+        results = search_pages(query, limit=limit, offset=offset, excluded_tag=excluded)
     except (MeilisearchCommunicationError, MeilisearchTimeoutError):
         # An assistant can still find pages through topics, so say so instead of failing.
         logger.exception('Wiki API search: search service unreachable')
@@ -148,19 +158,24 @@ def search(query: str, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
     }
 
 
-def topics(query: str = '', limit: int = 20) -> dict:
+def topics(query: str = '', limit: int = 20, offset: int = 0, *, mcp: bool = False) -> dict:
     """Topics whose name contains query (all topics when empty), with page counts."""
-    check_range('limit', limit, 1, MAX_TOPICS_LIMIT)
-    matches = get_topic_index().topics_matching(query or '')
+    check_range('limit', limit, 1, MAX_MCP_LIST_LIMIT if mcp else MAX_TOPICS_LIMIT)
+    check_range('offset', offset, 0, 100000)
+    matches = get_topic_index().topics_matching(query or '', exclude_page_ids=review_page_ids())
+    matches = [t for t in matches if t.slug != REVIEW_TAG]
+    selected = matches[offset:offset + limit]
     return {
         'query': query or '',
         'total': len(matches),
-        'results': [{'name': t.name, 'slug': t.slug, 'pages': t.count} for t in matches[:limit]],
+        'offset': offset,
+        'results': [{'name': t.name, 'slug': t.slug, 'pages': t.count} for t in selected],
+        **_next_offset(offset, len(selected), len(matches)),
     }
 
 
 def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFAULT_LIMIT, offset: int = 0,
-                *, compact: bool = False) -> dict:
+                *, mcp: bool = False, compact: bool = False) -> dict:
     """Pages having every topic, most important or newest first."""
     slugs = [s.strip() for s in slugs if s and s.strip()]
     if not slugs:
@@ -169,15 +184,18 @@ def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFA
         raise ApiError(f'at most {MAX_COMBINED_TOPICS} topics can be combined')
     if sort not in SORTS:
         raise ApiError(f"sort must be one of: {', '.join(SORTS)}")
-    check_range('limit', limit, 1, MAX_COMPACT_TOPIC_LIMIT if compact else MAX_LIST_LIMIT)
+    check_range('limit', limit, 1, MAX_MCP_LIST_LIMIT if mcp else MAX_LIST_LIMIT)
     check_range('offset', offset, 0, 100000)
 
     index = get_topic_index()
     try:
+        if REVIEW_TAG in slugs:
+            raise Tag.DoesNotExist(f"Unknown tag(s): {REVIEW_TAG}")
         tags = index.tags_for_slugs(slugs)
     except Tag.DoesNotExist as exc:
         raise ApiError(f'{exc}. Find topic slugs by searching topics by name first.', status=404)
-    ids = index.ordered_page_ids(tags, sort=sort)
+    hidden = review_page_ids()
+    ids = [pid for pid in index.ordered_page_ids(tags, sort=sort) if pid not in hidden]
     selected = ids[offset:offset + limit]
     if compact:
         items = [{'id': f'page:{pid}', 'title': index.pages[pid].title} for pid in selected]
@@ -198,7 +216,8 @@ def recent(limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
     check_range('limit', limit, 1, MAX_LIST_LIMIT)
     check_range('offset', offset, 0, 100000)
     index = get_topic_index()
-    ids = index.recent_page_ids()
+    hidden = review_page_ids()
+    ids = [pid for pid in index.recent_page_ids() if pid not in hidden]
     items = [_page_item(index.pages[pid]) for pid in ids[offset:offset + limit]]
     return {
         'total': len(ids),
@@ -213,16 +232,17 @@ def page(slug: str, start: int = 0, max_chars: int = DEFAULT_PAGE_CHARS) -> dict
     # Compact MCP ids use a colon, which cannot occur in an article slug.
     short_id = re.fullmatch(r'page:([1-9][0-9]{0,17})', slug)
     lookup = {'pk': int(short_id[1])} if short_id else {'slug': slug}
-    page = Page.objects.prefetch_related('derived_tags').filter(status='published', **lookup).first()
-    if page is None:
+    page = (Page.objects.only('title', 'slug', 'content_md', 'created_date', 'public_modified_date')
+            .prefetch_related('derived_tags').filter(status='published', **lookup).first())
+    tags = list(page.derived_tags.all()) if page else []
+    if page is None or any(t.slug == REVIEW_TAG for t in tags):
         raise ApiError(f'No published page {slug!r}. Search to find pages and their slugs.', status=404)
     check_range('max_chars', max_chars, 1000, MAX_PAGE_CHARS)
     base = settings.SITE_BASE_URL.rstrip('/')
-    text = RELATIVE_LINK_RE.sub(lambda m: f'{m.group(1)}{base}/', page.content_md)
+    text = RELATIVE_LINK_RE.sub(lambda m: f'{m.group(1)}{base}/', clean_imports(page.content_md, tags))
     check_range('start', start, 0, max(len(text) - 1, 0))
     end = min(start + max_chars, len(text))
 
-    tags = list(page.derived_tags.all())
     priority = compute_search_priority([t.name for t in tags], page.title)
     return {
         'title': page.title,

@@ -98,7 +98,7 @@ class McpTests(TestCase):
         tools = self._legacy('tools/list').json()['result']['tools']
         self.assertEqual(
             [t['name'] for t in tools],
-            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages'],
+            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages', 'preview_pages'],
         )
         for tool in tools:
             self.assertTrue(tool['annotations']['readOnlyHint'], tool['name'])
@@ -110,7 +110,7 @@ class McpTests(TestCase):
                           'search_priority': 8, 'modified_date': 1704067200}], 'totalHits': 1}
         with patch('wiki_api.queries.search_pages', return_value=hits) as search_pages:
             result = self._legacy_call('search', {'query': 'bone'})
-        search_pages.assert_called_once_with('bone', limit=25, offset=0)
+        search_pages.assert_called_once_with('bone', limit=25, offset=0, excluded_tag=None)
         self.assertNotIn('next_offset', result['structuredContent'])
         self.assertFalse(result['isError'])
         self.assertEqual(result['structuredContent']['results'], [{
@@ -124,7 +124,7 @@ class McpTests(TestCase):
                           'search_priority': 8, 'modified_date': 1704067200}], 'totalHits': 300}
         with patch('wiki_api.queries.search_pages', return_value=hits) as search_pages:
             result = self._legacy_call('search', {'query': 'bone', 'limit': 1, 'offset': 40})
-        search_pages.assert_called_once_with('bone', limit=1, offset=40)
+        search_pages.assert_called_once_with('bone', limit=1, offset=40, excluded_tag=None)
         self.assertEqual(result['structuredContent']['next_offset'], 41)
         self.assertEqual(result['structuredContent']['total'], 300)
 
@@ -176,6 +176,124 @@ class McpTests(TestCase):
         self.assertIn('url', normal['structuredContent']['results'][0])
         self.assertEqual(json.loads(normal['content'][0]['text']), normal['structuredContent'])
 
+    def test_topic_directory_paginates_and_allows_large_requests(self):
+        all_topics = self._legacy_call('find_topics', {'limit': 1000})
+        directory = json.loads(all_topics['content'][0]['text'])
+        self.assertEqual(directory['total'], 3)
+        first = self._legacy_call('find_topics', {'limit': 1})['structuredContent']
+        rest = self._legacy_call('find_topics', {'offset': first['next_offset']})['structuredContent']
+        self.assertEqual(first['results'] + rest['results'], directory['results'])
+        self.assertNotIn('next_offset', rest)
+        self.assertEqual(self.client.get('/api/topics/?offset=1').json(), rest)
+        self.assertEqual(self.client.get('/api/topics/?limit=101').status_code, 400)
+        for args in ({'offset': -1}, {'limit': 1001}):
+            self.assertTrue(self._legacy_call('find_topics', args)['isError'])
+
+    def test_review_tag_excludes_pages_from_every_ai_listing_and_read(self):
+        from tags.services import get_topic_index
+
+        review = Tag.objects.create(name='Z - Delete page?')
+        self.infant_page.tags.add(review)
+        reset_topic_index()
+        # An article can be in several topics. Keep the public index and stored content intact.
+        self.assertEqual(get_topic_index().count_by_slug['bone'], 3)
+        topics = self._legacy_call('find_topics', {})['structuredContent']
+        self.assertEqual({r['slug']: r['pages'] for r in topics['results']}, {'bone': 2, 'overview': 1})
+        for limit in (1, 1000):
+            result = self._legacy_call('topic_pages', {'topics': ['bone'], 'limit': limit})
+            data = json.loads(result['content'][0]['text'])
+            self.assertEqual(data['total'], 2)
+            self.assertNotIn(self.infant_page.title, str(data))
+        result = self._legacy_call('recent_pages', {'limit': 1})['structuredContent']
+        self.assertEqual(result['results'][0]['title'], self.long_page.title)
+        self.assertEqual((result['total'], result['next_offset']), (2, 1))
+        self.assertTrue(self._legacy_call('topic_pages', {'topics': [review.slug]})['isError'])
+        for ref in (self.infant_page.slug, f'page:{self.infant_page.pk}'):
+            self.assertTrue(self._legacy_call('fetch', {'id': ref})['isError'])
+            self.assertTrue(self._legacy_call('continue_page', {'id': ref, 'start': 0})['isError'])
+        self.assertEqual(self.client.get(f'/api/pages/{self.infant_page.slug}/').status_code, 404)
+        self.assertEqual(self.client.get('/api/topic-pages/?topics=bone,infant-child').json()['total'], 0)
+        self.assertEqual(get_topic_index().count_by_slug['bone'], 3)
+        self.infant_page.tags.remove(review)
+        self.assertFalse(self._legacy_call('fetch', {'id': self.infant_page.slug})['isError'])
+
+    @patch('search.search.get_search_client')
+    def test_search_excludes_stale_index_and_overview_candidates_before_paging(self, client):
+        review = Tag.objects.create(name='Z - Delete page?')
+        self.infant_page.tags.add(review)
+        self.overview.tags.add(review)
+        index = client.return_value.index.return_value
+        # A stale main hit, plus an excluded overview injected by the database fallback.
+        hits = [{'id': p.pk, 'title': p.title, 'slug': p.slug, 'tags': ['Bone'], 'modified_date': 1}
+                for p in (self.infant_page, self.long_page)]
+        index.search.side_effect = [{'hits': hits, 'estimatedTotalHits': 2}, {'hits': hits}]
+        page = self._legacy_call('search', {'query': 'bone', 'limit': 1})['structuredContent']
+        self.assertEqual([row['id'] for row in page['results']], [self.long_page.slug])
+        self.assertEqual(page['total'], 1)
+        self.assertNotIn('next_offset', page)
+        for call in index.search.call_args_list:
+            self.assertEqual(call.args[1]['filter'], 'status = published AND tags != "Z - Delete page?"')
+
+    def test_preview_reads_only_available_articles_in_order_and_can_continue(self):
+        self.infant_page.tags.add(Tag.objects.create(name='Z - Delete page?'))
+        ids = [self.overview.slug, self.infant_page.slug, 'missing', f'page:{self.long_page.pk}']
+        response = self._legacy_call('preview_pages', {'ids': ids})
+        rows = json.loads(response['content'][0]['text'])['results']
+        self.assertEqual(rows[0]['id'], self.overview.slug)
+        self.assertIsNone(rows[0]['metadata']['next_start'])
+        self.assertEqual(rows[1:3], [{'error': 'Page unavailable.'}] * 2)
+        self.assertEqual(len(rows[3]['text']), 4000)
+        rest = self._legacy_call('continue_page', {'id': rows[3]['id'], 'start': rows[3]['metadata']['next_start']})
+        self.assertEqual(rows[3]['text'] + rest['structuredContent']['text'], self.long_page.content_md)
+        for invalid in ([], ids * 3, [1]):
+            self.assertTrue(self._legacy_call('preview_pages', {'ids': invalid})['isError'])
+
+    def test_old_placeholders_preserve_checked_links_and_avoid_guessing(self):
+        md = ('<strong>Pages listed in BOTH the categories  Bone and Infant-Child</strong>\n{category}\n'
+              '<span><span>[tiki-download_file.php?fileId=1541]</span></span> PDF\n'
+              '[Actual study](https://example.com/paper.pdf)\n'
+              'Items in both categories Bone and Unknown are listed here:\n{category}')
+        page = self._page('Old study', [self.bone, self.infant], 2019, content_md=md)
+        text = self._legacy_call('fetch', {'id': page.slug})['structuredContent']['text']
+        self.assertIn('https://wiki.example.com/tags/bone/?and=infant-child', text)
+        self.assertIn('Legacy list unavailable', text)
+        self.assertIn('Legacy file link unavailable', text)
+        self.assertEqual(text.count('https://example.com/paper.pdf'), 1)
+        self.assertNotIn('tiki-download_file', text)
+        self.assertNotIn('{category}', text)
+        page.refresh_from_db()
+        self.assertEqual(page.content_md, md)
+
+    def test_import_cleanup_keeps_link_labels_and_unrelated_urls(self):
+        from wiki_api.legacy import clean_imports
+
+        old = 'www.VitaminDWiki.com/tiki-download_file.php?fileId=1541'
+        external = '[Study](https://example.org/tiki-download_file.php?fileId=1541)'
+        text = clean_imports(
+            f'[Paper]({old})\n<a href="{old}">Original title</a>\n{external}\n'
+            '{category id="12+7" types="wiki" sort="created_desc"\n\none="y" showTitle="n"}\nNext section', [])
+        self.assertIn('[Paper] [Legacy file link unavailable]', text)
+        self.assertIn('Original title [Legacy file link unavailable]', text)
+        self.assertIn(external, text)
+        self.assertNotIn(old, text)
+        self.assertNotIn('{category', text)
+        self.assertNotIn('showTitle', text)
+        self.assertIn('Next section', text)
+
+    def test_previews_resume_after_size_cutoff(self):
+        Page.objects.filter(pk=self.long_page.pk).update(content_md='研究' * 3000)
+        args = {'ids': [self.long_page.slug] * 10}
+        seen = 0
+        while seen < 10:
+            response = self._modern('tools/call', {'name': 'preview_pages', 'arguments': {**args, 'offset': seen}})
+            self.assertLess(len(response.content), 150000)
+            batch = json.loads(response.json()['result']['content'][0]['text'])
+            self.assertTrue(batch['results'])
+            self.assertLess(len(batch['results']), 10)
+            seen += len(batch['results'])
+            self.assertEqual(batch.get('next_offset'), seen if seen < 10 else None)
+        self.assertEqual(seen, 10)
+
     @patch('wiki_api.queries.get_topic_index')
     def test_large_topic_continues_across_protocols_without_duplication(self, get_index):
         index = get_index.return_value
@@ -195,6 +313,14 @@ class McpTests(TestCase):
         self.assertEqual(first['results'] + last['results'],
                          [{'id': f'page:{i}', 'title': f'Full title {i}'} for i in ids])
         self.assertEqual(last['sort'], 'recent')
+
+        detailed = self._legacy_call('topic_pages', {**args, 'detail': 'full'})
+        entries = json.loads(detailed['content'][0]['text'])
+        self.assertEqual(entries['next_offset'], len(entries['results']))
+        self.assertIn('url', entries['results'][0])
+        self.assertIn('updated', entries['results'][0])
+        self.assertIn('type', entries['results'][0])
+        self.assertTrue(self._legacy_call('topic_pages', {**args, 'detail': 'invalid'})['isError'])
 
         # Escaped, non-ASCII titles cost more on the wire. Never split a title or skip rows.
         title = '研究 "D" ' * 25

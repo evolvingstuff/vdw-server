@@ -586,6 +586,7 @@
         switch (call.name) {
             case 'search': return `Searching for ${quote(args.query || '')}`;
             case 'fetch': return `Reading ${quote(args.id || '')}`;
+            case 'preview_pages': return 'Reading article excerpts';
             case 'continue_page': return `Reading more of ${quote(args.id || '')}`;
             case 'find_topics': return args.query ? `Looking up topics like ${quote(args.query)}` : 'Listing topics';
             case 'topic_pages': return `Listing pages on ${quote((Array.isArray(args.topics) ? args.topics : []).join(' + '))}`;

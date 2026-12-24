@@ -62,7 +62,8 @@ def search(request):
 
 @api_view
 def topics(request):
-    return queries.topics(request.GET.get('q', ''), limit=_int_param(request, 'limit', 20))
+    return queries.topics(request.GET.get('q', ''), limit=_int_param(request, 'limit', 20),
+                          offset=_int_param(request, 'offset', 0))
 
 
 @api_view
