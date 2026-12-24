@@ -51,6 +51,7 @@ OTHER_PAGE_TYPE = 'page'
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 50  # search
 MAX_LIST_LIMIT = 200  # topic and recent lists (small items, no search cost)
+MAX_COMPACT_TOPIC_LIMIT = 1000
 MAX_TOPICS_LIMIT = 100
 MAX_SEARCH_DEPTH = 1000  # search can't page past its first 1,000 hits
 DEFAULT_PAGE_CHARS = 15000  # about 4,000 tokens
@@ -158,7 +159,8 @@ def topics(query: str = '', limit: int = 20) -> dict:
     }
 
 
-def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
+def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFAULT_LIMIT, offset: int = 0,
+                *, compact: bool = False) -> dict:
     """Pages having every topic, most important or newest first."""
     slugs = [s.strip() for s in slugs if s and s.strip()]
     if not slugs:
@@ -167,7 +169,7 @@ def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFA
         raise ApiError(f'at most {MAX_COMBINED_TOPICS} topics can be combined')
     if sort not in SORTS:
         raise ApiError(f"sort must be one of: {', '.join(SORTS)}")
-    check_range('limit', limit, 1, MAX_LIST_LIMIT)
+    check_range('limit', limit, 1, MAX_COMPACT_TOPIC_LIMIT if compact else MAX_LIST_LIMIT)
     check_range('offset', offset, 0, 100000)
 
     index = get_topic_index()
@@ -176,7 +178,11 @@ def topic_pages(slugs: Sequence[str], sort: str = 'important', limit: int = DEFA
     except Tag.DoesNotExist as exc:
         raise ApiError(f'{exc}. Find topic slugs by searching topics by name first.', status=404)
     ids = index.ordered_page_ids(tags, sort=sort)
-    items = [_page_item(index.pages[pid]) for pid in ids[offset:offset + limit]]
+    selected = ids[offset:offset + limit]
+    if compact:
+        items = [{'id': f'page:{pid}', 'title': index.pages[pid].title} for pid in selected]
+    else:
+        items = [_page_item(index.pages[pid]) for pid in selected]
     return {
         'topics': [{'name': t.name, 'slug': t.slug} for t in tags],
         'sort': sort,
@@ -204,7 +210,10 @@ def recent(limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
 
 def page(slug: str, start: int = 0, max_chars: int = DEFAULT_PAGE_CHARS) -> dict:
     """One page's Markdown, read in chunks of max_chars starting at start."""
-    page = Page.objects.prefetch_related('derived_tags').filter(slug=slug, status='published').first()
+    # Compact MCP ids use a colon, which cannot occur in an article slug.
+    short_id = re.fullmatch(r'page:([1-9][0-9]{0,17})', slug)
+    lookup = {'pk': int(short_id[1])} if short_id else {'slug': slug}
+    page = Page.objects.prefetch_related('derived_tags').filter(status='published', **lookup).first()
     if page is None:
         raise ApiError(f'No published page {slug!r}. Search to find pages and their slugs.', status=404)
     check_range('max_chars', max_chars, 1000, MAX_PAGE_CHARS)

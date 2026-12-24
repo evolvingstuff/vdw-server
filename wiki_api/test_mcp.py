@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from pages.models import Page
 from tags.models import Tag
-from tags.services import reset_topic_index
+from tags.services import TopicPage, reset_topic_index
 from wiki_api.mcp import FETCH_CHARS, MODERN_VERSION, TOOLS, instructions
 
 MODERN_META = {
@@ -161,6 +161,62 @@ class McpTests(TestCase):
         self.assertEqual([r['title'] for r in listed['results']], ['Infant bones and vitamin D'])
         newest = self._legacy_call('recent_pages', {'limit': 1})['structuredContent']
         self.assertEqual([r['title'] for r in newest['results']], ['Infant bones and vitamin D'])
+
+    def test_larger_limit_only_for_mcp_topics(self):
+        tools = self._legacy('tools/list').json()['result']['tools']
+        limits = {t['name']: t['inputSchema']['properties'].get('limit') for t in tools}
+        self.assertEqual(limits['topic_pages']['maximum'], 1000)
+        self.assertEqual(limits['topic_pages']['default'], 50)
+        self.assertEqual(limits['recent_pages']['maximum'], 200)
+        for name, arguments in [('topic_pages', {'topics': ['bone'], 'limit': 1001}),
+                                ('recent_pages', {'limit': 201})]:
+            self.assertTrue(self._legacy_call(name, arguments)['isError'])
+        self.assertEqual(self.client.get('/api/topic-pages/?topics=bone&limit=201').status_code, 400)
+        normal = self._legacy_call('topic_pages', {'topics': ['bone'], 'limit': 200})
+        self.assertIn('url', normal['structuredContent']['results'][0])
+        self.assertEqual(json.loads(normal['content'][0]['text']), normal['structuredContent'])
+
+    @patch('wiki_api.queries.get_topic_index')
+    def test_large_topic_continues_across_protocols_without_duplication(self, get_index):
+        index = get_index.return_value
+        index.tags_for_slugs.return_value = [self.bone]
+        ids = list(range(1, 1061))
+        index.ordered_page_ids.return_value = ids
+        index.pages = {i: TopicPage(i, f'Full title {i}', f'/pages/study-{i}/', f'study-{i}', 1, None)
+                       for i in ids}
+        args = {'topics': ['bone'], 'limit': 1000, 'sort': 'recent'}
+        result = self._legacy_call('topic_pages', args)
+        self.assertNotIn('structuredContent', result)
+        first = json.loads(result['content'][0]['text'])
+        self.assertEqual((first['total'], first['next_offset'], len(first['results'])), (1060, 1000, 1000))
+        response = self._modern('tools/call', {'name': 'topic_pages', 'arguments': {**args, 'offset': 1000}})
+        last = json.loads(response.json()['result']['content'][0]['text'])
+        self.assertNotIn('next_offset', last)
+        self.assertEqual(first['results'] + last['results'],
+                         [{'id': f'page:{i}', 'title': f'Full title {i}'} for i in ids])
+        self.assertEqual(last['sort'], 'recent')
+
+        # Escaped, non-ASCII titles cost more on the wire. Never split a title or skip rows.
+        title = '研究 "D" ' * 25
+        index.pages = {i: TopicPage(i, title, '', '', 1, None) for i in ids}
+        response = self._modern('tools/call', {'name': 'topic_pages', 'arguments': {**args, 'offset': 70}})
+        self.assertLess(len(response.content), 150000)
+        batch = json.loads(response.json()['result']['content'][0]['text'])
+        self.assertEqual(batch['results'][0], {'id': 'page:71', 'title': title})
+        self.assertLess(len(batch['results']), 990)
+        self.assertEqual(batch['next_offset'], 70 + len(batch['results']))
+
+    def test_compact_ids_fetch_continue_and_respect_publication_status(self):
+        result = self._legacy_call('topic_pages', {'topics': ['bone'], 'limit': 201})
+        listing = json.loads(result['content'][0]['text'])
+        ref = next(row['id'] for row in listing['results'] if row['title'] == self.long_page.title)
+        page = self._legacy_call('fetch', {'id': ref})['structuredContent']
+        self.assertEqual(page['id'], self.long_page.slug)
+        self.assertTrue(page['url'].endswith(f'/pages/{self.long_page.slug}/'))
+        rest = self._legacy_call('continue_page', {'id': ref, 'start': page['metadata']['next_start']})
+        self.assertEqual(len(rest['structuredContent']['text']), 500)
+        Page.objects.filter(pk=self.long_page.pk).update(status='draft')
+        self.assertTrue(self._legacy_call('fetch', {'id': ref})['isError'])
 
     def test_tool_mistakes_are_tool_errors_the_model_can_read(self):
         cases = [

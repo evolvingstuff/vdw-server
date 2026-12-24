@@ -50,6 +50,7 @@ RESULT_TTL_MS = 3600000  # tool list and server description change only with a d
 FETCH_CHARS = 40000  # under Claude's ~150,000-character limit even with the JSON copy
 SEARCH_RESULTS = 25
 LIST_RESULTS = 50  # topic and recent lists
+COMPACT_TEXT_BUDGET = 140_000  # Include JSON escaping, leaving room for the RPC envelope.
 MORE = ' total says how many there are; if next_offset is set, call again with offset=next_offset to see more.'
 BASE64_SENTINEL_RE = re.compile(r'^=\?base64\?(?P<data>.*)\?=$')
 
@@ -134,7 +135,7 @@ TOOLS = [
         ),
         'inputSchema': {
             'type': 'object',
-            'properties': {'id': _string('Page id (its slug), e.g. "overview-asthma-and-vitamin-d".')},
+            'properties': {'id': _string('Page slug or a compact id from topic_pages, e.g. "page:123".')},
             'required': ['id'],
             'additionalProperties': False,
         },
@@ -146,7 +147,7 @@ TOOLS = [
         'inputSchema': {
             'type': 'object',
             'properties': {
-                'id': _string('Page id (its slug).'),
+                'id': _string('Page slug or compact id from topic_pages.'),
                 'start': {'type': 'integer', 'minimum': 0, 'description': 'next_start from the previous read.'},
             },
             'required': ['id', 'start'],
@@ -175,7 +176,10 @@ TOOLS = [
         'description': (
             'List the pages that have every given topic: one topic for everything on it, several for pages on '
             'all of them (e.g. ["pregnancy", "asthma"]). sort "important" puts summaries, overviews, details pages, meta-analyses and RCTs '
-            f'first; "recent" puts the newest first. Returns {LIST_RESULTS} pages by default.' + MORE
+            f'first; "recent" puts the newest first. Returns {LIST_RESULTS} pages by default. '
+            f'For a full topic inventory request limit={queries.MAX_COMPACT_TOPIC_LIMIT}. '
+            f'Limits above {queries.MAX_LIST_LIMIT} return compact JSON text with id and title only. '
+            'Use fetch(id) for the URL and details. Long titles can reduce the batch size.' + MORE
         ),
         'inputSchema': {
             'type': 'object',
@@ -188,7 +192,7 @@ TOOLS = [
                     'description': 'Topic slugs from find_topics.',
                 },
                 'sort': {'type': 'string', 'enum': list(queries.SORTS), 'default': 'important'},
-                'limit': _integer('How many pages to return.', 1, queries.MAX_LIST_LIMIT, LIST_RESULTS),
+                'limit': _integer('Maximum pages to return.', 1, queries.MAX_COMPACT_TOPIC_LIMIT, LIST_RESULTS),
                 'offset': _integer('How many pages to skip, to see more.', 0, 100000, 0),
             },
             'required': ['topics'],
@@ -280,9 +284,38 @@ TOOL_HANDLERS: Dict[str, Callable[[dict], dict]] = {
     'topic_pages': lambda a: queries.topic_pages(
         a['topics'], sort=a.get('sort', 'important'),
         limit=a.get('limit', LIST_RESULTS), offset=a.get('offset', 0),
+        compact=a.get('limit', LIST_RESULTS) > queries.MAX_LIST_LIMIT,
     ),
     'recent_pages': lambda a: queries.recent(limit=a.get('limit', LIST_RESULTS), offset=a.get('offset', 0)),
 }
+
+
+def _compact_topic_text(listing: dict) -> str:
+    """Keep whole titles and advance only past the rows actually included."""
+    rows = listing['results']
+    meta = {k: v for k, v in listing.items() if k not in ('results', 'next_offset')}
+
+    def encode(count):
+        page = dict(meta, results=rows[:count])
+        end = listing['offset'] + count
+        if count and end < listing['total']:
+            page['next_offset'] = end
+        return json.dumps(page, ensure_ascii=False, separators=(',', ':'))
+
+    text = encode(len(rows))
+    if len(json.dumps(text)) <= COMPACT_TEXT_BUDGET:
+        return text
+    # The HTTP response escapes the entire JSON text again, including non-ASCII characters.
+    low, high = 0, len(rows)
+    while high - low > 1:
+        mid = (low + high) // 2
+        if len(json.dumps(encode(mid))) <= COMPACT_TEXT_BUDGET:
+            low = mid
+        else:
+            high = mid
+    if not low:
+        raise ApiError('This entry exceeds the compact response budget. Try limit=1.')
+    return encode(low)
 
 
 def call_tool(params: dict) -> dict:
@@ -292,7 +325,11 @@ def call_tool(params: dict) -> dict:
     if tool is None:
         raise ProtocolError(INVALID_PARAMS, f'Unknown tool: {name}')
     try:
-        structured = TOOL_HANDLERS[name](_check_arguments(tool, params.get('arguments') or {}))
+        arguments = _check_arguments(tool, params.get('arguments') or {})
+        structured = TOOL_HANDLERS[name](arguments)
+        if name == 'topic_pages' and arguments.get('limit', LIST_RESULTS) > queries.MAX_LIST_LIMIT:
+            # Send one copy. Text works with both MCP protocol versions and the on-page chat.
+            return {'content': [{'type': 'text', 'text': _compact_topic_text(structured)}], 'isError': False}
     except ApiError as exc:
         return {'content': [{'type': 'text', 'text': str(exc)}], 'isError': True}
     return {
