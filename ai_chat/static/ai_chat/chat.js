@@ -636,6 +636,70 @@
         }
     }
 
+    // --- onscreen keyboards -------------------------------------------------------------
+
+    const touchScreen = navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches;
+    function focusOnDesktop(field) {
+        if (!touchScreen) field.focus();
+    }
+
+    // Embedded chats resize with the frame. When opened directly, fit the app itself.
+    function fitChat() {
+        const viewport = window.visualViewport;
+        if (!embedded && viewport && viewport.height) {
+            document.body.style.position = 'fixed';
+            document.body.style.insetInline = '0';
+            document.body.style.top = viewport.offsetTop + 'px';
+            document.body.style.height = viewport.height + 'px';
+        }
+        if (document.activeElement !== $('key')) return;
+        // Scroll only the settings form, never the article behind the frame.
+        const form = $('setup');
+        const area = form.getBoundingClientRect();
+        const field = $('key').getBoundingClientRect();
+        if (field.top < area.top + 28 || field.bottom > area.bottom - 12) {
+            form.scrollTop += field.top - area.top - (area.height - field.height) / 2;
+        }
+    }
+    window.addEventListener('resize', fitChat);
+    if (!embedded && window.visualViewport) {
+        window.visualViewport.addEventListener('resize', fitChat);
+        window.visualViewport.addEventListener('scroll', fitChat);
+        fitChat();
+    }
+
+    if (touchScreen) {
+        const hide = $('hide-keyboard');
+        const fields = [$('input'), $('key')];
+        for (const field of fields) {
+            field.addEventListener('focus', () => {
+                hide.hidden = false;
+                requestAnimationFrame(fitChat);
+            });
+            field.addEventListener('blur', () => { hide.hidden = true; });
+        }
+        function dismissKeyboard() {
+            if (fields.includes(document.activeElement)) document.activeElement.blur();
+        }
+        // Keep the control in place until its click arrives.
+        hide.addEventListener('mousedown', (event) => event.preventDefault());
+        hide.addEventListener('click', dismissKeyboard);
+
+        // A deliberate downward swipe dismisses without cancelling native scrolling or zoom.
+        let start;
+        document.addEventListener('touchstart', (event) => {
+            start = !hide.hidden && event.touches.length === 1 ? event.touches[0] : null;
+        }, {passive: true});
+        document.addEventListener('touchcancel', () => { start = null; });
+        document.addEventListener('touchend', (event) => {
+            if (!start) return;
+            const end = event.changedTouches[0];
+            const dy = end.clientY - start.clientY;
+            if (dy >= 50 && dy > Math.abs(end.clientX - start.clientX) * 1.5) dismissKeyboard();
+            start = null;
+        }, {passive: true});
+    }
+
     // --- chat view ----------------------------------------------------------------------
 
     function scrollToEnd() {
@@ -681,6 +745,7 @@
     async function ask(text) {
         text = text.trim();
         if (!text || running) return;
+        if (touchScreen) $('input').blur();
         const welcome = $('messages').querySelector('.welcome');
         if (welcome) welcome.remove();
         $('messages').querySelectorAll('.problem').forEach((node) => node.remove());
@@ -744,7 +809,7 @@
             if (!history.length && !$('messages').children.length) showWelcome();
         } finally {
             setRunning(null);
-            $('input').focus();
+            focusOnDesktop($('input'));
         }
     }
 
@@ -807,7 +872,7 @@
         $('cancel-setup').hidden = !ready();
         showProvider();
         show('setup');
-        $('key').focus();
+        focusOnDesktop($('key'));
     }
 
     async function saveSetup(event) {
@@ -815,6 +880,7 @@
         const provider = selectedProvider();
         const key = $('key').value.trim();
         if (!key) { showSetupError('Paste your API key first.'); return; }
+        if (touchScreen) $('key').blur();
         $('save').disabled = true;
         $('save').textContent = 'Checking the key…';
         showSetupError('');
@@ -850,7 +916,7 @@
         $('model-name').textContent = `Model: ${prefs.models[prefs.provider]}.`;
         renderConversation();
         show('chat');
-        $('input').focus();
+        focusOnDesktop($('input'));
     }
 
     function showUnavailable(message) {
@@ -885,7 +951,7 @@
         history = [];
         saveHistory();
         renderConversation();
-        $('input').focus();
+        focusOnDesktop($('input'));
     });
     $('close').addEventListener('click', () => window.parent.postMessage({type: 'vdw-chat-close'}, parentOrigin || '*'));
     $('composer').addEventListener('submit', (event) => {

@@ -32,10 +32,10 @@ switched on in the admin.
     .ai-chat-panel {
         position: fixed;
         right: 16px;
-        bottom: 16px;
+        bottom: calc(16px + var(--chat-inset, 0px));
         z-index: 1100;
         width: min(420px, calc(100vw - 32px));
-        height: min(680px, calc(100vh - 32px));
+        height: min(680px, calc(var(--chat-height, 100vh) - 32px));
         border-radius: 12px;
         overflow: hidden;
         background: #fff;
@@ -64,13 +64,13 @@ switched on in the admin.
         }
     }
 
-    @media (max-width: 600px) {
+    @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
         .ai-chat-panel {
             right: 0;
-            bottom: 0;
+            bottom: var(--chat-inset, 0px);
             width: 100vw;
             height: 100vh;
-            height: 100dvh;
+            height: var(--chat-height, 100dvh);
             border-radius: 0;
         }
     }
@@ -89,6 +89,22 @@ switched on in the admin.
     const chatOrigin = panel.dataset.origin;
     const OPEN_KEY = 'vdw-ai-chat-open';
     let frame = null;
+
+    // Only the top-level viewport knows how much of the screen the keyboard covers.
+    // The browser can also pan the visible area while bringing a field into view.
+    const viewport = window.visualViewport;
+    function fitPanel() {
+        if (panel.hidden || !viewport || !viewport.height) return;
+        const inset = document.documentElement.clientHeight - viewport.height - viewport.offsetTop;
+        panel.style.setProperty('--chat-height', viewport.height + 'px');
+        panel.style.setProperty('--chat-inset', Math.max(0, inset) + 'px');
+    }
+
+    if (viewport) {
+        viewport.addEventListener('resize', fitPanel);
+        viewport.addEventListener('scroll', fitPanel);
+        window.addEventListener('resize', fitPanel);
+    }
 
     function remember(isOpen) {
         try { localStorage.setItem(OPEN_KEY, isOpen ? '1' : '0'); } catch (error) { /* storage blocked */ }
@@ -118,6 +134,7 @@ switched on in the admin.
             panel.appendChild(frame);
         }
         panel.hidden = false;
+        fitPanel();
         toggle.hidden = true;
         toggle.setAttribute('aria-expanded', 'true');
         remember(true);

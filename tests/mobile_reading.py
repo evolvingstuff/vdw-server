@@ -48,8 +48,9 @@ def article(body, title="Vitamin D research and studies", chat=True, updated=Non
     })
 
 
-def offline_page(browser):
-    page = browser.new_page(reduced_motion='reduce', viewport={'width': 390, 'height': 844})
+def offline_page(browser, *, phone=False):
+    viewport = {'width': 320, 'height': 568} if phone else {'width': 390, 'height': 844}
+    page = browser.new_page(reduced_motion='reduce', viewport=viewport, is_mobile=phone, has_touch=phone)
     page.set_default_timeout(3500)
     assets = ROOT / 'pages/static/pages'
     files = {f'/static/pages/{path.relative_to(assets)}': path for path in assets.rglob('*') if path.is_file()}
@@ -255,7 +256,100 @@ def check_responsive_images(browser):
     print('Responsive chart selection, original link and failure fallback passed')
 
 
+def check_chat_keyboard(browser):
+    """Simulate a keyboard that resizes and pans only the top-level visual viewport."""
+    page = offline_page(browser, phone=True)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    chat = 'https://chat.test'
+    provider = 'https://api.anthropic.com/v1/models'
+    wiki_html = article(BODY)
+    chat_html = render_to_string('ai_chat/app.html')
+
+    def offline(route):
+        url = route.request.url.split('?')[0]
+        if url == ORIGIN + '/article':
+            route.fulfill(content_type='text/html', body=wiki_html)
+        elif url == chat + '/':
+            route.fulfill(content_type='text/html', body=chat_html)
+        elif url == chat + '/config.json':
+            route.fulfill(json={'enabled': True, 'embed_origins': [ORIGIN], 'tools': [], 'instructions': ''})
+        elif url in (chat + '/static/ai_chat/chat.js', chat + '/static/ai_chat/chat.css'):
+            route.fulfill(path=ROOT / 'ai_chat/static/ai_chat' / url.rsplit('/', 1)[1])
+        elif url == provider:
+            route.fulfill(json={'data': [{'id': 'test-model'}]}, headers={'Access-Control-Allow-Origin': chat})
+        else:
+            route.fallback()
+
+    page.route('**/*', offline)
+    page.goto(ORIGIN + '/article')
+    page.tap('#ai-chat-toggle')
+    frame = page.frame_locator('#ai-chat-panel iframe')
+    key = frame.locator('#key')
+    question = frame.locator('#input')
+    hide = frame.locator('#hide-keyboard')
+    key.wait_for()
+    assert key.evaluate('e => e !== document.activeElement')
+
+    def keyboard(height, top=0):
+        page.evaluate("""([height, top]) => {
+            Object.defineProperties(visualViewport, {
+                height: {configurable: true, value: height},
+                offsetTop: {configurable: true, value: top},
+            });
+            visualViewport.dispatchEvent(new Event('resize'));
+            visualViewport.dispatchEvent(new Event('scroll'));
+        }""", [height, top])
+        box = page.locator('#ai-chat-panel').bounding_box()
+        assert abs(box['y'] - top) < 1 and abs(box['height'] - height) < 1, box
+
+    def visible_above_keyboard(locator, top, height):
+        box = locator.bounding_box()
+        assert top <= box['y'] and box['y'] + box['height'] <= top + height, box
+        assert box['x'] >= 0 and box['x'] + box['width'] <= 320, box
+
+    key.tap()
+    key.fill('offline-placeholder')
+    keyboard(241, 55)
+    key.evaluate("""e => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))""")
+    visible_above_keyboard(key, 55, 241)
+    visible_above_keyboard(hide, 55, 241)
+    hide.tap()
+    assert key.evaluate('e => e !== document.activeElement')
+    assert key.input_value() == 'offline-placeholder'
+    keyboard(568)
+    frame.locator('#save').tap()
+    question.wait_for()
+    assert question.evaluate('e => e !== document.activeElement')
+    question.tap()
+    question.fill('Keep this unsent question')
+    keyboard(222, 36)
+    for field in (question, frame.locator('#send'), hide, frame.locator('#close')):
+        visible_above_keyboard(field, 36, 222)
+    # A horizontal gesture must leave editing alone, a downward swipe should dismiss.
+    frame.locator('#messages').evaluate("""area => {
+        function swipe(x, y) {
+            const point = (clientX, clientY) => new Touch({identifier: 1, target: area, clientX, clientY});
+            area.dispatchEvent(new TouchEvent('touchstart', {bubbles:true, touches:[point(30,30)]}));
+            area.dispatchEvent(new TouchEvent('touchend', {bubbles:true, changedTouches:[point(x,y)]}));
+        }
+        swipe(160, 40);
+        if (document.activeElement.id !== 'input') throw Error('Lost focus during horizontal swipe');
+        swipe(32, 115);
+    }""")
+    assert question.evaluate('e => e !== document.activeElement')
+    keyboard(568)
+    assert question.input_value() == 'Keep this unsent question'
+    frame.locator('#close').tap()
+    page.tap('#ai-chat-toggle')
+    assert question.input_value() == 'Keep this unsent question'
+    assert not errors, errors
+    page.close()
+    print('Mobile chat keyboard, API key, swipe dismissal and unsent draft passed')
+
+
 def run(browser):
+    check_chat_keyboard(browser)
     check_responsive_images(browser)
     check_rich_citation(browser)
     check_chart_layout(browser)

@@ -2,7 +2,7 @@
 
 [hidden] { display: none !important; }
 
-html, body { height: 100%; }
+html, body { height: 100%; overflow: hidden; }
 
 body {
     margin: 0;
@@ -52,10 +52,13 @@ button.primary:hover { background: #2980b9; }
 .bar-buttons { display: flex; gap: 6px; }
 .bar button { background: transparent; border-color: rgba(255, 255, 255, 0.4); color: #fff; padding: 3px 9px; font-size: 13px; }
 .bar button:hover { background: rgba(255, 255, 255, 0.15); }
+#hide-keyboard:not([hidden]) + h1 { display: none; }
+.bar-buttons { margin-left: auto; }
 
 .notice { padding: 16px; margin: 0; color: #555; }
 
-.setup { padding: 16px; overflow-y: auto; flex: 1; }
+.setup { padding: 16px; overflow-y: auto; flex: 1; min-height: 0; }
+.setup, .messages { overscroll-behavior-y: contain; }
 .setup h2 { margin: 0 0 8px; font-size: 18px; color: #2c3e50; }
 .setup p { margin: 0 0 12px; }
 .setup fieldset { border: 1px solid #dde3e8; border-radius: 6px; margin: 0 0 12px; padding: 8px 12px; }
@@ -79,7 +82,7 @@ button.primary:hover { background: #2980b9; }
 
 .chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-.messages { flex: 1; overflow-y: auto; padding: 12px; }
+.messages { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
 
 .message { margin: 0 0 12px; max-width: 100%; overflow-wrap: anywhere; }
 .message.user {
@@ -123,6 +126,7 @@ button.primary:hover { background: #2980b9; }
 .composer { display: flex; gap: 8px; padding: 8px 12px 4px; border-top: 1px solid #dde3e8; flex: none; }
 .composer textarea {
     flex: 1;
+    min-width: 0;
     resize: none;
     padding: 7px 9px;
     border: 1px solid #c9d3dc;
@@ -133,3 +137,20 @@ button.primary:hover { background: #2980b9; }
 .composer button { align-self: flex-end; min-width: 64px; }
 
 .footnote { margin: 0; padding: 2px 12px 8px; font-size: 12px; color: #777; flex: none; }
+
+/* Avoid focus zoom and leave room for the keyboard controls on small phones. */
+.setup #key, .setup select, .composer textarea { font-size: 16px; }
+@media (max-width: 360px) {
+    .bar { padding: 6px; gap: 4px; }
+    .bar-buttons { gap: 4px; }
+    .bar button { padding: 6px; white-space: nowrap; }
+}
+@media (max-height: 300px) {
+    .bar { padding-block: 3px; }
+    .bar h1 { font-size: 14px; }
+    .messages { padding-block: 0; }
+    .composer { padding-block: 4px; }
+    .composer textarea { height: 44px; }
+    .footnote { padding-block: 0 2px; }
+    #model-name { display: none; }
+}
