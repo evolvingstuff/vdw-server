@@ -227,16 +227,22 @@ def recent(limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
     }
 
 
-def page(slug: str, start: int = 0, max_chars: int = DEFAULT_PAGE_CHARS) -> dict:
-    """One page's Markdown, read in chunks of max_chars starting at start."""
+def published_page(slug: str, *fields: str) -> Page:
+    """Resolve an article or compact ID using the same visibility rules for every tool."""
     # Compact MCP ids use a colon, which cannot occur in an article slug.
     short_id = re.fullmatch(r'page:([1-9][0-9]{0,17})', slug)
     lookup = {'pk': int(short_id[1])} if short_id else {'slug': slug}
-    page = (Page.objects.only('title', 'slug', 'content_md', 'created_date', 'public_modified_date')
+    page = (Page.objects.only('title', 'slug', *fields)
             .prefetch_related('derived_tags').filter(status='published', **lookup).first())
-    tags = list(page.derived_tags.all()) if page else []
-    if page is None or any(t.slug == REVIEW_TAG for t in tags):
+    if page is None or any(t.slug == REVIEW_TAG for t in page.derived_tags.all()):
         raise ApiError(f'No published page {slug!r}. Search to find pages and their slugs.', status=404)
+    return page
+
+
+def page(slug: str, start: int = 0, max_chars: int = DEFAULT_PAGE_CHARS) -> dict:
+    """One page's Markdown, read in chunks of max_chars starting at start."""
+    page = published_page(slug, 'content_md', 'created_date', 'public_modified_date')
+    tags = list(page.derived_tags.all())
     check_range('max_chars', max_chars, 1000, MAX_PAGE_CHARS)
     base = settings.SITE_BASE_URL.rstrip('/')
     text = RELATIVE_LINK_RE.sub(lambda m: f'{m.group(1)}{base}/', clean_imports(page.content_md, tags))

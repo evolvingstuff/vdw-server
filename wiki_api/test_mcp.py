@@ -98,12 +98,44 @@ class McpTests(TestCase):
         tools = self._legacy('tools/list').json()['result']['tools']
         self.assertEqual(
             [t['name'] for t in tools],
-            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages', 'preview_pages'],
+            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages',
+             'preview_pages', 'list_pdfs', 'read_pdf'],
         )
         for tool in tools:
             self.assertTrue(tool['annotations']['readOnlyHint'], tool['name'])
             self.assertEqual(tool['inputSchema']['type'], 'object', tool['name'])
             self.assertFalse(tool['inputSchema']['additionalProperties'], tool['name'])
+
+    @patch('wiki_api.pdfs._pages', return_value=['First page', 'Second page'])
+    def test_pdf_tools_across_protocols_and_article_permissions(self, pages):
+        url = 'https://d378j1rmrlek7x.cloudfront.net/attachments/pdf/paper.pdf'
+        study = self._page('PDF study', [self.bone], 2023, content_md='x' * FETCH_CHARS + f'\n\n[paper]({url})')
+        ref = {'id': f'page:{study.pk}'}
+        listed = self._legacy_call('list_pdfs', ref)['structuredContent']
+        self.assertEqual(listed['total'], 1)
+        self.assertEqual(listed['results'][0]['url'], url)
+        args = {'id': listed['id'], 'pdf_id': listed['results'][0]['pdf_id'], 'page': 2}
+        result = self._modern('tools/call', {'name': 'read_pdf', 'arguments': args}).json()['result']
+        data = result['structuredContent']
+        self.assertEqual(data, json.loads(result['content'][0]['text']))
+        self.assertEqual(data['pages'], [{'page': 2, 'text': 'Second page'}])
+        self.assertEqual(data['article_url'], f'https://wiki.example.com/pages/{study.slug}/')
+        self.assertEqual(data['url'], url)
+        self.assertNotIn('next_page', data)
+        for invalid in ({'id': self.long_page.slug}, {'pdf_id': url}, {'page': 0},
+                        {'offset': -1}, {'page': True}, {'url': url}):
+            self.assertTrue(self._legacy_call('read_pdf', {**args, **invalid})['isError'])
+        tag = Tag.objects.create(name='Z - Delete page?')
+        study.tags.add(tag)
+        self.assertTrue(self._legacy_call('list_pdfs', ref)['isError'])
+        self.assertTrue(self._legacy_call('read_pdf', args)['isError'])
+        study.tags.remove(tag)
+        Page.objects.filter(pk=study.pk).update(status='draft')
+        self.assertTrue(self._legacy_call('list_pdfs', ref)['isError'])
+        self.assertTrue(self._legacy_call('read_pdf', args)['isError'])
+        Page.objects.filter(pk=study.pk).update(status='published', content_html='<p>Removed</p>')
+        self.assertTrue(self._legacy_call('read_pdf', args)['isError'])
+        pages.assert_called_once()
 
     def test_search_returns_ids_titles_urls(self):
         hits = {'hits': [{'id': 1, 'title': 'Overview Bone', 'slug': 'overview-bone',

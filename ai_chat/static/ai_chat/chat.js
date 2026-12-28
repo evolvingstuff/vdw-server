@@ -587,6 +587,8 @@
             case 'search': return `Searching for ${quote(args.query || '')}`;
             case 'fetch': return `Reading ${quote(args.id || '')}`;
             case 'preview_pages': return 'Reading article excerpts';
+            case 'list_pdfs': return 'Finding attached PDFs';
+            case 'read_pdf': return `Reading PDF from page ${Number(args.page) || 1}`;
             case 'continue_page': return `Reading more of ${quote(args.id || '')}`;
             case 'find_topics': return args.query ? `Looking up topics like ${quote(args.query)}` : 'Listing topics';
             case 'topic_pages': return `Listing pages on ${quote((Array.isArray(args.topics) ? args.topics : []).join(' + '))}`;

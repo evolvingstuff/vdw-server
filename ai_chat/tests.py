@@ -75,7 +75,8 @@ class ChatSubdomainTests(ChatTestCase):
         self.assertEqual(config['embed_origins'], ['https://wiki.example.com'])
         self.assertEqual(
             [tool['name'] for tool in config['tools']],
-            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages', 'preview_pages'],
+            ['search', 'fetch', 'continue_page', 'find_topics', 'topic_pages', 'recent_pages',
+             'preview_pages', 'list_pdfs', 'read_pdf'],
         )
         self.assertEqual(config['tools'][0]['parameters']['required'], ['query'])
         self.assertIn('Answer from VitaminDWiki pages first', config['instructions'])  # the default strictness
@@ -92,6 +93,18 @@ class ChatSubdomainTests(ChatTestCase):
         self.assertEqual(page['title'], 'Asthma overview')
         self.assertEqual(page['url'], 'https://wiki.example.com/pages/asthma-overview/')
         self.assertIn('Vitamin D and asthma.', page['text'])
+
+    @patch('wiki_api.pdfs._pages', return_value=['Paper text'])
+    def test_chat_can_list_and_read_pdf_attachments(self, pages):
+        url = 'https://d378j1rmrlek7x.cloudfront.net/attachments/pdf/study.pdf'
+        article = Page.objects.create(title='Article', status='published', content_md=f'[paper]({url})')
+        args = {'id': article.slug}
+        listing = self.call_tool({'name': 'list_pdfs', 'arguments': args}).json()
+        args['pdf_id'] = json.loads(listing['text'])['results'][0]['pdf_id']
+        response = self.call_tool({'name': 'read_pdf', 'arguments': args}).json()
+        self.assertFalse(response['is_error'])
+        self.assertEqual(json.loads(response['text'])['pages'], [{'page': 1, 'text': 'Paper text'}])
+        pages.assert_called_once()
 
     def test_tool_mistakes_come_back_as_errors_the_model_can_read(self):
         missing = self.call_tool({'name': 'fetch', 'arguments': {'id': 'no-such-page'}}).json()
